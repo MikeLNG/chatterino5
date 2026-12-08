@@ -12,6 +12,7 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/watch/MpvLoader.hpp"
 #include "widgets/watch/MpvWidget.hpp"
+#include "widgets/watch/WatchAuth.hpp"
 
 #include <QEvent>
 #include <QHBoxLayout>
@@ -82,6 +83,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , infoLabel_(new QLabel(this->header_))
     , statusLabel_(new QLabel(this->header_))
     , qualityButton_(makeButton(this->header_, {}, "Quality"))
+    , pauseButton_(makeButton(this->header_, "⏸", "Pause"))
     , reloadButton_(makeButton(this->header_, "⟳", "Reload stream"))
     , muteButton_(makeButton(this->header_, {}, "Mute"))
     , volumeSlider_(new QSlider(Qt::Horizontal, this->header_))
@@ -126,6 +128,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     hl->addWidget(this->infoLabel_, 1);
     hl->addWidget(this->statusLabel_);
     hl->addWidget(this->qualityButton_);
+    hl->addWidget(this->pauseButton_);
     hl->addWidget(this->reloadButton_);
     hl->addWidget(this->muteButton_);
     hl->addWidget(this->volumeSlider_);
@@ -159,6 +162,9 @@ WatchPane::WatchPane(int index, QWidget *parent)
     });
     QObject::connect(this->qualityButton_, &QToolButton::clicked, this, [this] {
         this->showQualityMenu();
+    });
+    QObject::connect(this->pauseButton_, &QToolButton::clicked, this, [this] {
+        this->setPaused(!this->paused_);
     });
     QObject::connect(this->reloadButton_, &QToolButton::clicked, this, [this] {
         this->reload();
@@ -196,10 +202,18 @@ WatchPane::WatchPane(int index, QWidget *parent)
     });
     QObject::connect(this->video_, &MpvWidget::playbackFailed, this,
                      [this](const QString &reason) {
+                         if (this->paused_)
+                         {
+                             return;  // reloaded at the live edge on play
+                         }
                          this->sourceFailed(reason);
                      });
     QObject::connect(this->video_, &MpvWidget::playbackEnded, this, [this] {
         // A live stream "ends" when it goes offline or a proxy drops it.
+        if (this->paused_)
+        {
+            return;
+        }
         this->statusLabel_->setText("Stream ended, reconnecting…");
         this->retryTimer_->start(ENDED_RETRY_MS);
     });
@@ -291,8 +305,12 @@ void WatchPane::watchStreamStatus()
         this->statusSignals_.managedConnect(tc->streamStatusChanged, [this] {
             this->updateStreamInfo();
         });
+        this->statusSignals_.managedConnect(tc->userStateChanged, [this] {
+            this->updateSubscriberState();
+        });
     }
     this->updateStreamInfo();
+    this->updateSubscriberState();
 }
 
 void WatchPane::updateStreamInfo()
@@ -372,7 +390,8 @@ void WatchPane::setQuality(const QString &quality)
         // Single stream quality is remembered; multi-stream is per session.
         getSettings()->watchSingleQuality.setValue(quality);
     }
-    if (!this->resolved_.variants.isEmpty())
+    // While paused, the new quality is picked up when playing again.
+    if (!this->paused_ && !this->resolved_.variants.isEmpty())
     {
         this->playSelectedVariant();
     }
@@ -409,9 +428,68 @@ void WatchPane::stopPlayback()
     this->video_->stop();
 }
 
+void WatchPane::setPaused(bool paused)
+{
+    if (this->paused_ == paused)
+    {
+        return;
+    }
+    this->paused_ = paused;
+    this->pauseButton_->setText(paused ? "▶" : "⏸");
+    this->pauseButton_->setToolTip(paused ? "Play (jumps back to live)"
+                                          : "Pause");
+
+    if (paused)
+    {
+        this->retryTimer_->stop();
+        this->video_->setPaused(true);
+        this->statusLabel_->setText("Paused");
+        return;
+    }
+
+    // Resume at the live edge, not where we paused: reload the rendition.
+    this->video_->setPaused(false);
+    if (!this->resolved_.variants.isEmpty())
+    {
+        this->playSelectedVariant();
+    }
+    else
+    {
+        this->startPlayback();
+    }
+}
+
+void WatchPane::updateSubscriberState()
+{
+    auto *tc = dynamic_cast<TwitchChannel *>(this->statusChannel_.get());
+    if (tc == nullptr || this->config_.channel.isEmpty())
+    {
+        return;
+    }
+    const auto sub = tc->isSubscriber();
+    if (!sub.has_value() || *sub == isSubscribedTo(this->config_.channel))
+    {
+        return;
+    }
+
+    setSubscribedTo(this->config_.channel, *sub);
+    if (hasWatchLogin() && !this->paused_)
+    {
+        // Switch between direct (subbed, no ads) and the proxies.
+        this->startPlayback();
+    }
+}
+
 void WatchPane::startPlayback()
 {
     this->retryTimer_->stop();
+    if (this->paused_)
+    {
+        this->paused_ = false;
+        this->pauseButton_->setText("⏸");
+        this->pauseButton_->setToolTip("Pause");
+        this->video_->setPaused(false);
+    }
     this->resolver_->cancel();
     this->resolved_ = {};
     this->currentVariantName_.clear();
@@ -436,7 +514,7 @@ void WatchPane::startPlayback()
         return;
     }
 
-    this->sources_ = buildStreamSources();
+    this->sources_ = buildStreamSources(this->config_.channel);
     this->sourceIndex_ = 0;
     this->tryCurrentSource();
 }

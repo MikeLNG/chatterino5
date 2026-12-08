@@ -5,6 +5,7 @@
 #include "widgets/watch/StreamResolver.hpp"
 
 #include "singletons/Settings.hpp"
+#include "widgets/watch/WatchAuth.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -98,10 +99,18 @@ const QStringList &qualityNames()
     return names;
 }
 
-QList<StreamSource> buildStreamSources()
+QList<StreamSource> buildStreamSources(const QString &channel)
 {
     auto *s = getSettings();
     QList<StreamSource> out;
+
+    if (hasWatchLogin() && isSubscribedTo(channel))
+    {
+        StreamSource sub;
+        sub.kind = StreamSource::Kind::DirectSub;
+        sub.label = QStringLiteral("twitch (sub)");
+        out.append(sub);
+    }
 
     if (s->watchUseCustomProxies)
     {
@@ -327,7 +336,7 @@ void StreamResolver::cancel()
 
 void StreamResolver::request(const QUrl &url, const QByteArray &postBody,
                              const QString &proxyUrl, int timeoutMs,
-                             HttpCallback cb)
+                             HttpCallback cb, const QString &oauth)
 {
     auto *nam = this->nam_;
     if (!proxyUrl.isEmpty())
@@ -352,7 +361,15 @@ void StreamResolver::request(const QUrl &url, const QByteArray &postBody,
     else
     {
         req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-        req.setRawHeader("Client-ID", GQL_CLIENT_ID);
+        if (oauth.isEmpty())
+        {
+            req.setRawHeader("Client-ID", GQL_CLIENT_ID);
+        }
+        else
+        {
+            req.setRawHeader("Client-ID", TV_CLIENT_ID);
+            req.setRawHeader("Authorization", "OAuth " + oauth.toUtf8());
+        }
         req.setRawHeader(
             "X-Device-Id",
             QUuid::createUuid().toString(QUuid::Id128).left(32).toUtf8());
@@ -397,6 +414,8 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
     }
 
     const bool viaProxy = source.kind == StreamSource::Kind::HttpProxy;
+    const auto oauth =
+        source.kind == StreamSource::Kind::DirectSub ? watchToken() : QString();
     const auto tokenProxy =
         viaProxy && source.proxyToken ? source.proxyUrl : QString();
     const auto masterProxy =
@@ -407,7 +426,7 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
 
     QPointer self(this);
     this->fetchToken(
-        channel, tokenProxy, true, generation,
+        channel, tokenProxy, true, generation, oauth, true,
         [self, channel, codecs, masterProxy, mediaProxy, timeout, generation,
          label = source.label,
          callback](QString sig, QString token, QString error) {
@@ -459,7 +478,8 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
 
 void StreamResolver::fetchToken(
     const QString &channel, const QString &proxyUrl, bool persisted,
-    int generation, std::function<void(QString, QString, QString)> cb)
+    int generation, const QString &oauth, bool mayRefresh,
+    std::function<void(QString, QString, QString)> cb)
 {
     const int timeout =
         proxyUrl.isEmpty()
@@ -469,10 +489,37 @@ void StreamResolver::fetchToken(
     QPointer self(this);
     this->request(
         QUrl(GQL_URL), tokenRequestBody(channel, persisted), proxyUrl, timeout,
-        [self, channel, proxyUrl, persisted, generation, cb](
+        [self, channel, proxyUrl, persisted, generation, oauth, mayRefresh, cb](
             int status, const QByteArray &body, const QString &netError) {
             if (self == nullptr || generation != self->generation_)
             {
+                return;
+            }
+
+            if (status == 401 && !oauth.isEmpty())
+            {
+                // The Watch login expired: refresh it once and retry.
+                if (!mayRefresh)
+                {
+                    cb({}, {}, QStringLiteral("Twitch login expired"));
+                    return;
+                }
+                refreshWatchToken(self, [self, channel, proxyUrl, persisted,
+                                         generation, cb](bool ok) {
+                    if (self == nullptr || generation != self->generation_)
+                    {
+                        return;
+                    }
+                    if (!ok)
+                    {
+                        cb({}, {},
+                           QStringLiteral("Twitch login expired; log in "
+                                          "again in settings"));
+                        return;
+                    }
+                    self->fetchToken(channel, proxyUrl, persisted, generation,
+                                     watchToken(), false, cb);
+                });
                 return;
             }
 
@@ -490,7 +537,8 @@ void StreamResolver::fetchToken(
             {
                 // The persisted query hash can rotate; retry with the full
                 // query, like Xtra does.
-                self->fetchToken(channel, proxyUrl, false, generation, cb);
+                self->fetchToken(channel, proxyUrl, false, generation, oauth,
+                                 mayRefresh, cb);
                 return;
             }
 
@@ -503,7 +551,8 @@ void StreamResolver::fetchToken(
                             : errors.first().toObject()["message"].toString();
             }
             cb({}, {}, error);
-        });
+        },
+        oauth);
 }
 
 void StreamResolver::fetchMaster(const QUrl &url, const QString &proxyUrl,

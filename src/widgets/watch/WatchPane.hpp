@@ -95,6 +95,8 @@ private:
     void showMoreMenu();
     void showQualityMenu();
     void watchStreamStatus();
+    void updateSubscriberState();
+    void setPaused(bool paused);
     void updateStreamInfo();
     void updateInfoElide();
 
@@ -104,6 +106,7 @@ private:
     ChatPlacement placement_ = ChatPlacement::Below;
     bool active_ = false;
     bool chatCollapsed_ = false;
+    bool paused_ = false;
 
     QSplitter *splitter_;
     QWidget *videoColumn_;
@@ -112,6 +115,7 @@ private:
     QLabel *infoLabel_;
     QLabel *statusLabel_;
     QToolButton *qualityButton_;
+    QToolButton *pauseButton_;
     QToolButton *reloadButton_;
     QToolButton *muteButton_;
     QSlider *volumeSlider_;

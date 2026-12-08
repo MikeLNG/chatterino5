@@ -27,6 +27,7 @@ public:
     /// Plays url. httpProxy ("http://user:pass@host:port") may be empty.
     void play(const QString &url, const QString &httpProxy);
     void stop();
+    void setPaused(bool paused);
     void setVolume(int volume);
     void setMuted(bool muted);
 

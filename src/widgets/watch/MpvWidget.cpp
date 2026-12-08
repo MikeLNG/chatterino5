@@ -135,6 +135,16 @@ void MpvWidget::stop()
     api->commandAsync(this->mpv_, 0, cmd);
 }
 
+void MpvWidget::setPaused(bool paused)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+    api->setPropertyString(this->mpv_, "pause", paused ? "yes" : "no");
+}
+
 void MpvWidget::setVolume(int volume)
 {
     const auto *api = mpvApi();

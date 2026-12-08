@@ -35,7 +35,9 @@ struct StreamVariant {
 /// the same way Xtra does: custom playlist proxies, then HTTP proxies, then
 /// Twitch directly.
 struct StreamSource {
-    enum class Kind { CustomProxy, HttpProxy, Direct };
+    /// DirectSub: straight from Twitch, logged in with the Watch login, for
+    /// channels you're subscribed to (no ads, never through a proxy).
+    enum class Kind { DirectSub, CustomProxy, HttpProxy, Direct };
 
     Kind kind = Kind::Direct;
     /// Shown in the pane header, e.g. "eu.luminous.dev" or "direct".
@@ -59,8 +61,9 @@ struct ResolvedStream {
     QString mpvHttpProxy;
 };
 
-/// Builds the ordered source list from the Watch settings.
-QList<StreamSource> buildStreamSources();
+/// Builds the ordered source list from the Watch settings. Subscribed
+/// channels start with a logged-in direct source when there is a login.
+QList<StreamSource> buildStreamSources(const QString &channel);
 
 /// Parses a multivariant playlist. Relative URLs are resolved against base.
 QList<StreamVariant> parseMultivariantPlaylist(const QByteArray &body,
@@ -102,10 +105,12 @@ private:
                                             const QString &error)>;
 
     void request(const QUrl &url, const QByteArray &postBody,
-                 const QString &proxyUrl, int timeoutMs, HttpCallback cb);
+                 const QString &proxyUrl, int timeoutMs, HttpCallback cb,
+                 const QString &oauth = {});
+    /// oauth: the Watch login token (DirectSub only, never with a proxy).
     void fetchToken(
         const QString &channel, const QString &proxyUrl, bool persisted,
-        int generation,
+        int generation, const QString &oauth, bool mayRefresh,
         std::function<void(QString sig, QString token, QString error)> cb);
     void fetchMaster(const QUrl &url, const QString &proxyUrl, int timeoutMs,
                      bool notFoundMeansOffline, const QString &label,

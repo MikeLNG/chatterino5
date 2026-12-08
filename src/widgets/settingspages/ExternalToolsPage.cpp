@@ -12,6 +12,7 @@
 #include "util/ImageUploader.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
+#include "widgets/watch/WatchAuth.hpp"
 
 #include <QFormLayout>
 #include <QGroupBox>
@@ -183,6 +184,44 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
             "chatterino.exe. Streams load through the proxies below (the same "
             "ones Xtra uses), in order, falling back to the next one when a "
             "proxy fails.");
+
+        {
+            layout.addDescription(
+                "Log in for ad-free subs: channels you're subbed to play "
+                "straight from Twitch, logged in as you (no ads, no proxy). "
+                "Everything else keeps using the proxies. The login is kept "
+                "in Chatterino's settings file and is never sent to a proxy.");
+            auto *row = new QHBoxLayout;
+            auto *who = new QLabel;
+            auto *loginButton = new QPushButton;
+            auto *logoutButton = new QPushButton("Log out");
+            auto refresh = [who, loginButton, logoutButton] {
+                const bool in = watch::hasWatchLogin();
+                who->setText(in ? QStringLiteral("Logged in as %1")
+                                      .arg(watch::watchUser())
+                                : QStringLiteral("Not logged in"));
+                loginButton->setText(in ? "Log in again…"
+                                        : "Log in for ad-free subs…");
+                logoutButton->setVisible(in);
+            };
+            refresh();
+            QObject::connect(
+                loginButton, &QPushButton::clicked, loginButton,
+                [loginButton, refresh] {
+                    watch::WatchLoginDialog dialog(loginButton->window());
+                    dialog.exec();
+                    refresh();
+                });
+            QObject::connect(logoutButton, &QPushButton::clicked, logoutButton,
+                             [refresh] {
+                                 watch::logoutWatch();
+                                 refresh();
+                             });
+            row->addWidget(who, 1);
+            row->addWidget(loginButton);
+            row->addWidget(logoutButton);
+            layout.addLayout(row);
+        }
 
         layout.addLayout(form);
         SettingWidget::lineEdit("libmpv path", s.watchLibmpvPath,

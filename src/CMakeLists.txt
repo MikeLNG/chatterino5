@@ -722,6 +722,8 @@ set(SOURCE_FILES
         widgets/watch/MpvWidget.hpp
         widgets/watch/StreamResolver.cpp
         widgets/watch/StreamResolver.hpp
+        widgets/watch/WatchAuth.cpp
+        widgets/watch/WatchAuth.hpp
         widgets/watch/WatchDialog.cpp
         widgets/watch/WatchDialog.hpp
         widgets/watch/WatchPane.cpp

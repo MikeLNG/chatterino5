@@ -939,6 +939,20 @@ bool TwitchChannel::isVip() const
     return this->vip_;
 }
 
+std::optional<bool> TwitchChannel::isSubscriber() const
+{
+    return this->subscriber_;
+}
+
+void TwitchChannel::setSubscriber(bool value)
+{
+    if (this->subscriber_ != value)
+    {
+        this->subscriber_ = value;
+        this->userStateChanged.invoke();
+    }
+}
+
 bool TwitchChannel::isStaff() const
 {
     return this->staff_;

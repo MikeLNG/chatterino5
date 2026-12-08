@@ -73,6 +73,8 @@ with 720px of chat under it.
   turned off in settings).
 - Mouse wheel over a video: volume. Double-click: full screen (F11).
 - Ctrl+R reloads the active pane, Ctrl+M mutes it, Ctrl+N opens the dialog.
+- ⏸ in the purple bar pauses the video; the chat keeps scrolling. ▶ jumps
+  back to live (it doesn't resume where you paused).
 
 ## Proxies
 
@@ -88,6 +90,19 @@ Streams load from each source in order, moving on when one fails, like Xtra:
    route the playback token / multivariant playlist through the proxy;
    `media` makes mpv use the proxy for the stream itself.
 3. **Directly from Twitch** (fallback, on by default).
+
+### Ad-free subs
+
+Click **Log in for ad-free subs…** in the Watch settings. A code appears and
+twitch.tv/activate opens; enter the code and approve (the same "login with
+code" Xtra uses). The login is kept in Chatterino's settings file.
+
+Once logged in, channels you're subbed to play straight from Twitch as you,
+with no ads and no proxy. Sub status is read from your chat badges when a
+pane's chat joins, and remembered; the stream switches over by itself the
+first time it notices. Channels you aren't subbed to keep using the proxies.
+The login is only ever sent to Twitch, never to a proxy. Log out from the same
+place.
 
 ## libmpv
 

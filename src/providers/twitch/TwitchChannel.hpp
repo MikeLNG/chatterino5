@@ -186,6 +186,9 @@ public:
     bool isMod() const override;
     bool isVip() const;
     bool isStaff() const;
+    /// Whether the current user has a subscriber/founder badge here
+    /// (from USERSTATE). nullopt until Twitch has told us.
+    std::optional<bool> isSubscriber() const;
     bool isBroadcaster() const override;
     bool hasHighRateLimit() const override;
     bool canReconnect() const override;
@@ -489,6 +492,7 @@ private:
     void setMod(bool value);
     void setVIP(bool value);
     void setStaff(bool value);
+    void setSubscriber(bool value);
     void setRoomId(const QString &id);
     void setRoomModes(const RoomModes &newRoomModes);
     void setDisplayName(const QString &name);
@@ -584,6 +588,7 @@ private:
     bool mod_ = false;
     bool vip_ = false;
     bool staff_ = false;
+    std::optional<bool> subscriber_;
     UniqueAccess<QString> roomID_;
 
     // --

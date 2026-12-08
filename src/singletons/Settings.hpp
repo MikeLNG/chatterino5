@@ -663,6 +663,13 @@ public:
     /// Last session (JSON), used to prefill the Watch dialog
     QStringSetting watchLastSession = {"/watch/lastSession", ""};
     QStringSetting watchWindowGeometry = {"/watch/windowGeometry", ""};
+    /// Twitch login from the "login with code" flow (Twitch TV app client),
+    /// used only for direct, ad-free playback of channels you're subbed to.
+    QStringSetting watchTwitchToken = {"/watch/twitchToken", ""};
+    QStringSetting watchTwitchRefreshToken = {"/watch/twitchRefreshToken", ""};
+    QStringSetting watchTwitchUser = {"/watch/twitchUser", ""};
+    /// Channels the subscriber badge was last seen in (comma separated)
+    QStringSetting watchSubChannels = {"/watch/subChannels", ""};
 
     // Image Uploader
     BoolSetting imageUploaderEnabled = {"/external/imageUploader/enabled",
