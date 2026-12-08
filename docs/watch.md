@@ -76,6 +76,37 @@ with 720px of chat under it.
 - ⏸ in the purple bar pauses the video; the chat keeps scrolling. ▶ jumps
   back to live (it doesn't resume where you paused).
 
+## Colours (user colour groups)
+
+**🎨 Colours** in the Watch title bar (also 🎨 in the main window's title bar,
+and Settings → Highlights → Colours…) opens a panel that stays open beside the
+chat, like Xtra5s's "Chat colors".
+
+**Users tab**
+- **Groups** are folders with a colour. Everyone in a group uses its colour,
+  and its Flash taskbar / Play sound / Show in mentions settings (right-click
+  the group; all off by default). Changing the group colour recolours all of
+  them, live in chat while you pick.
+- **Ungrouped** users have their own colour (these are Chatterino's ordinary
+  user highlights, so they also show in Settings → Highlights).
+- A user is in one place at a time. Giving a group member their own colour
+  asks "<name> will be moved to Ungrouped". Moving them into a group makes
+  them use its colour again.
+- Click a colour circle to change it. Right-click for Rename, Move to…,
+  Remove; on a group: Rename, Set as default group, Delete (keeping its users
+  as Ungrouped, or removing them too). Double-click a name to rename.
+- **Default group**: Alt+click a name in chat, right-click a message → "Add
+  <name> to <group>", or use the button in their user card. Doing it again
+  takes them out. Someone in another group (or ungrouped) moves to it.
+- Adding someone colours their messages from then on; colour changes also
+  recolour messages already in chat.
+
+**Special messages tab**: colours (and on/off) for subs, announcements, watch
+streaks, first-time chatters, channel point rewards and mentions of you, plus
+**cheers** (with a minimum number of bits) and **bot messages** (a built-in
+list of common bots, editable, with a reset). Cheers win over other colours;
+your own user highlights and groups win over the bot colour.
+
 ## Proxies
 
 Settings → External tools → **Watch**.

@@ -671,6 +671,23 @@ public:
     /// Channels the subscriber badge was last seen in (comma separated)
     QStringSetting watchSubChannels = {"/watch/subChannels", ""};
 
+    // Colour groups (user highlight groups, like Xtra5s "Chat colors")
+    /// Groups, their members and the default group (JSON)
+    QStringSetting colourGroups = {"/highlighting/colourGroups/groups", ""};
+    BoolSetting cheerHighlightEnabled = {
+        "/highlighting/colourGroups/cheers/enabled", true};
+    QStringSetting cheerHighlightColor = {
+        "/highlighting/colourGroups/cheers/color", "#7f9146ff"};
+    IntSetting cheerHighlightMinBits = {
+        "/highlighting/colourGroups/cheers/minBits", 1};
+    BoolSetting botHighlightEnabled = {
+        "/highlighting/colourGroups/bots/enabled", true};
+    QStringSetting botHighlightColor = {"/highlighting/colourGroups/bots/color",
+                                        "#40808080"};
+    /// One login per line; empty means the built-in list
+    QStringSetting botAccounts = {"/highlighting/colourGroups/bots/accounts",
+                                  ""};
+
     // Image Uploader
     BoolSetting imageUploaderEnabled = {"/external/imageUploader/enabled",
                                         false};

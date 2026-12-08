@@ -9,11 +9,14 @@
 #include "controllers/highlights/HighlightController.hpp"
 #include "singletons/Settings.hpp"
 #include "util/LayoutCreator.hpp"
+#include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/helper/EditableModelView.hpp"
 #include "widgets/settingspages/HighlightingWidget.hpp"
 
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QHeaderView>
+#include <QLabel>
 #include <QPushButton>
 #include <QTableView>
 #include <QTabWidget>
@@ -65,6 +68,22 @@ HighlightingPage::HighlightingPage()
                         HighlightBlacklistUser{"blacklisted user", false});
                 });
             }
+        }
+
+        // Colour groups
+        {
+            auto *row = new QHBoxLayout;
+            auto *label = new QLabel(
+                "Group users into folders that share a colour, set a default "
+                "group, and pick cheer and bot colours:");
+            label->setWordWrap(true);
+            auto *button = new QPushButton("🎨 Colours…");
+            QObject::connect(button, &QPushButton::clicked, this, [this] {
+                ColourGroupsPanel::showPanel(this);
+            });
+            row->addWidget(label, 1);
+            row->addWidget(button);
+            layout->addLayout(row);
         }
 
         // MISC

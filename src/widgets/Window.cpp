@@ -26,6 +26,7 @@
 #include "widgets/buttons/PixmapButton.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/buttons/TitlebarButton.hpp"
+#include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/dialogs/switcher/QuickSwitcherPopup.hpp"
 #include "widgets/dialogs/UpdateDialog.hpp"
@@ -264,6 +265,13 @@ void Window::addCustomTitlebarButtons()
     });
     watchLabel->setText(QStringLiteral("▶ Watch"));
     watchLabel->setToolTip("Watch streams with their chat");
+
+    auto *coloursLabel = this->addTitleBarLabel([this] {
+        ColourGroupsPanel::showPanel(this);
+    });
+    coloursLabel->setText(QStringLiteral("🎨"));
+    coloursLabel->setToolTip("Colours: user colour groups and special message "
+                             "colours");
 
     // account
     this->userLabel_ = this->addTitleBarLabel([this] {

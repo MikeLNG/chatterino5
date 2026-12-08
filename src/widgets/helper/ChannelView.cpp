@@ -11,6 +11,7 @@
 #include "controllers/commands/Command.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/filters/FilterSet.hpp"
+#include "controllers/highlights/ColourGroups.hpp"
 #include "debug/Benchmark.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
@@ -39,6 +40,7 @@
 #include "util/QMagicEnum.hpp"
 #include "util/Twitch.hpp"
 #include "widgets/buttons/LabelButton.hpp"
+#include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
@@ -3010,6 +3012,21 @@ void ChannelView::addMessageContextMenuItems(QMenu *menu,
         }
     }
 
+    // Colour groups: add the sender to the default group or take them out
+    if (const auto &login = layout->getMessage()->loginName; !login.isEmpty())
+    {
+        auto &groups = ColourGroups::instance();
+        const auto *def = groups.group(groups.defaultGroupId());
+        const auto target =
+            def != nullptr ? def->name : QStringLiteral("default group");
+        const auto text = groups.isInDefaultGroup(login)
+                              ? QStringLiteral("Remove %1 from %2")
+                              : QStringLiteral("Add %1 to %2");
+        menu->addAction(text.arg(login, target), [login] {
+            ColourGroupsPanel::toggleDefaultGroup(login);
+        });
+    }
+
     // Add search action when text is selected and search feature is enabled
     if (!this->selection_.isEmpty() && getSettings()->searchEnabled.getValue())
     {
@@ -3394,6 +3411,13 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
         case Link::UserWhisper:
         case Link::UserInfo: {
             auto user = link.value;
+            if (event->button() == Qt::LeftButton &&
+                event->modifiers() == Qt::AltModifier && !user.isEmpty())
+            {
+                // Alt+click: add to / take out of the default colour group
+                ColourGroupsPanel::toggleDefaultGroup(user.toLower());
+                break;
+            }
             this->showUserInfoPopup(user, layout->getMessage()->channelName);
         }
         break;

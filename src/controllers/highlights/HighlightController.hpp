@@ -13,6 +13,7 @@
 #include <pajlada/settings.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QColor>
+#include <QObject>
 #include <QStringView>
 #include <QUrl>
 
@@ -64,6 +65,8 @@ private:
     UniqueAccess<std::vector<HighlightCheck>> checks_;
 
     pajlada::Signals::SignalHolder signalHolder_;
+    /// Receives ColourGroups::changed (disconnects when we're destroyed)
+    QObject colourGroupsContext_;
 };
 
 }  // namespace chatterino

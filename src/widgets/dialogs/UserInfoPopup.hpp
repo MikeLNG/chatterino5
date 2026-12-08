@@ -51,6 +51,7 @@ private:
     void updateUserData();
     void updateLatestMessages();
     void updateNotes();
+    void updateColourGroupButton();
 
     void loadAvatar(const QUrl &url);
     bool isMod_{};
@@ -99,6 +100,7 @@ private:
         QCheckBox *ignoreHighlights = nullptr;
         MarkdownLabel *notesPreview = nullptr;
         LabelButton *notesAdd = nullptr;
+        LabelButton *colourGroup = nullptr;
 
         Label *noMessagesLabel = nullptr;
         ChannelView *latestMessages = nullptr;

@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/highlights/ColourGroups.hpp"
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
 #include "controllers/highlights/types/AnyHighlight.hpp"
@@ -33,9 +34,26 @@ bool rebuildSharedHighlights(Settings &settings,
     bool isSubscribedThreadHighlightEnabled = false;
 
     auto highlights = settings.sharedHighlights.readOnly();
+    const auto &colourGroups = ColourGroups::instance();
+
+    // Cheers come first, like in Xtra5s (a cheer's colour beats the rest).
+    if (auto cheer = colourGroups.buildCheerCheck())
+    {
+        checks.emplace_back(std::move(*cheer));
+    }
+
+    // Colour groups sit where the user highlights start.
+    bool groupsAdded = false;
 
     for (const auto &highlight : *highlights)
     {
+        if (!groupsAdded &&
+            std::holds_alternative<highlights::UserHighlight>(highlight))
+        {
+            colourGroups.buildGroupChecks(checks);
+            groupsAdded = true;
+        }
+
         auto enabled = highlights::isEnabled(highlight);
 
         if (!enabled)
@@ -57,6 +75,17 @@ bool rebuildSharedHighlights(Settings &settings,
                 }
             },
             highlight);
+    }
+
+    if (!groupsAdded)
+    {
+        colourGroups.buildGroupChecks(checks);
+    }
+
+    // Your own user highlights take priority over the bot colour.
+    if (auto bot = colourGroups.buildBotCheck())
+    {
+        checks.emplace_back(std::move(*bot));
     }
 
     return isSubscribedThreadHighlightEnabled;
@@ -86,6 +115,13 @@ HighlightController::HighlightController(Settings &settings,
             qCDebug(LOG) << "Rebuild checks because shared highlights changed";
             this->rebuildChecks(settings);
         });
+
+    QObject::connect(&ColourGroups::instance(), &ColourGroups::changed,
+                     &this->colourGroupsContext_, [this, &settings] {
+                         qCDebug(LOG)
+                             << "Rebuild checks because colour groups changed";
+                         this->rebuildChecks(settings);
+                     });
 
     this->rebuildChecks(settings);
 }

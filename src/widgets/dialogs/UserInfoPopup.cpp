@@ -10,6 +10,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandController.hpp"
+#include "controllers/highlights/ColourGroups.hpp"
 #include "controllers/highlights/HighlightBlacklistUser.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/userdata/UserDataController.hpp"
@@ -33,6 +34,7 @@
 #include "util/PostToThread.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
+#include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/dialogs/EditUserNotesDialog.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/InvisibleSizeGrip.hpp"
@@ -425,6 +427,8 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
 
         user.emplace<LabelButton>("Add notes", this)
             .assign(&this->ui_.notesAdd);
+        user.emplace<LabelButton>("+ Default group", this)
+            .assign(&this->ui_.colourGroup);
         auto whisper = user.emplace<LabelButton>("Whisper", this);
         auto usercard = user.emplace<LabelButton>("Usercard", this)
                             .assign(&this->ui_.usercardLabel);
@@ -789,6 +793,16 @@ void UserInfoPopup::installEvents()
             }
         });
 
+    // colour groups: add to / take out of the default group
+    QObject::connect(this->ui_.colourGroup, &LabelButton::clicked, [this] {
+        if (this->userName_.isEmpty())
+        {
+            return;
+        }
+        ColourGroupsPanel::toggleDefaultGroup(this->userName_);
+        this->updateColourGroupButton();
+    });
+
     // user notes
     QObject::connect(
         this->ui_.notesAdd, &LabelButton::clicked, [this]() mutable {
@@ -824,6 +838,19 @@ void UserInfoPopup::installEvents()
                      });
 }
 
+void UserInfoPopup::updateColourGroupButton()
+{
+    auto &groups = ColourGroups::instance();
+    const auto *def = groups.group(groups.defaultGroupId());
+    const bool in = groups.isInDefaultGroup(this->userName_);
+    const auto name =
+        def != nullptr ? def->name : QStringLiteral("default group");
+    this->ui_.colourGroup->setText((in ? u"− "_s : u"+ "_s) + name);
+    this->ui_.colourGroup->setToolTip(
+        in ? u"Take them out of the default colour group"_s
+           : u"Add them to the default colour group (🎨 Colours)"_s);
+}
+
 void UserInfoPopup::setData(const QString &name, const ChannelPtr &channel)
 {
     this->setData(name, channel, channel);
@@ -845,6 +872,7 @@ void UserInfoPopup::setData(const QString &name,
     {
         this->userName_ = name;
     }
+    this->updateColourGroupButton();
 
     this->channel_ = openingChannel;
 
@@ -972,6 +1000,7 @@ void UserInfoPopup::updateUserData()
         {
             this->userName_ = user.login;
             this->ui_.nameLabel->setText(user.login);
+            this->updateColourGroupButton();
 
             // Ensure recent messages are shown
             this->updateLatestMessages();

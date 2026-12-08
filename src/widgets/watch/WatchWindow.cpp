@@ -6,6 +6,7 @@
 
 #include "singletons/Settings.hpp"
 #include "widgets/buttons/LabelButton.hpp"
+#include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
 #include <QCloseEvent>
@@ -80,6 +81,10 @@ WatchWindow::WatchWindow()
         addLabel("⛶ Full screen", "Full screen (F11)\n" + hintText, [this] {
             this->toggleFullscreen();
         });
+        addLabel("🎨 Colours", "User colour groups and special message colours",
+                 [this] {
+                     ColourGroupsPanel::showPanel(this);
+                 });
         this->flipSideControl_ =
             addLabel("⇆ Flip side",
                      "Move chat to the other side (Ctrl+Shift+F)", [this] {
@@ -113,6 +118,8 @@ WatchWindow::WatchWindow()
             "⇆ Flip side", "Move chat to the other side (Ctrl+Shift+F)");
         auto *fullscreenButton =
             toolButton("⛶ Full screen", "Full screen (F11)");
+        auto *coloursButton = toolButton(
+            "🎨 Colours", "User colour groups and special message colours");
         auto *hint = new QLabel(hintText);
         hint->setStyleSheet("color: gray;");
 
@@ -125,6 +132,7 @@ WatchWindow::WatchWindow()
         tl->addStretch(1);
         tl->addWidget(hint);
         tl->addSpacing(12);
+        tl->addWidget(coloursButton);
         tl->addWidget(fullscreenButton);
         layout->addWidget(toolbar);
 
@@ -139,6 +147,9 @@ WatchWindow::WatchWindow()
         });
         QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
             this->toggleFullscreen();
+        });
+        QObject::connect(coloursButton, &QToolButton::clicked, this, [this] {
+            ColourGroupsPanel::showPanel(this);
         });
         QObject::connect(flipRows, &QToolButton::clicked, this, [this] {
             this->flipRows();
