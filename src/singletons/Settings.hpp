@@ -627,6 +627,43 @@ public:
     // Custom URI Scheme
     QStringSetting customURIScheme = {"/external/urischeme"};
 
+    // Watch window (embedded libmpv player with Xtra-style proxies)
+    /// One proxy per line. "$channel" is replaced with the channel login.
+    /// Lines starting with '#' are disabled; a trailing " noparams" stops
+    /// the playlist query parameters from being added.
+    QStringSetting watchCustomProxies = {
+        "/watch/customProxies",
+        "eu.luminous.dev/live/$channel\n"
+        "eu2.luminous.dev/live/$channel\n"
+        "eu3.luminous.dev/live/$channel\n"
+        "as.luminous.dev/live/$channel\n"
+        "lb-eu.cdn-perfprod.com/live/$channel\n"
+        "lb-eu2.cdn-perfprod.com/live/$channel\n"
+        "lb-eu3.cdn-perfprod.com/live/$channel\n"
+        "lb-eu4.cdn-perfprod.com/live/$channel\n"
+        "lb-eu5.cdn-perfprod.com/live/$channel\n"
+        "#lb-na.cdn-perfprod.com/live/$channel\n"
+        "#lb-sa.cdn-perfprod.com/live/$channel\n"
+        "#lb-as.cdn-perfprod.com/live/$channel",
+    };
+    BoolSetting watchUseCustomProxies = {"/watch/useCustomProxies", true};
+    /// One HTTP proxy per line: "http://user:pass@host:port token,master,media"
+    QStringSetting watchStreamProxies = {"/watch/streamProxies", ""};
+    BoolSetting watchUseStreamProxies = {"/watch/useStreamProxies", false};
+    BoolSetting watchFallbackDirect = {"/watch/fallbackDirect", true};
+    IntSetting watchProxyTimeoutMs = {"/watch/proxyTimeoutMs", 3000};
+    QStringSetting watchSupportedCodecs = {"/watch/supportedCodecs",
+                                           "h265,h264"};
+    QStringSetting watchHwdec = {"/watch/hwdec", "auto-safe"};
+    BoolSetting watchLowLatency = {"/watch/lowLatency", true};
+    BoolSetting watchAudioFollowsClick = {"/watch/audioFollowsClick", true};
+    QStringSetting watchLibmpvPath = {"/watch/libmpvPath", ""};
+    /// Quality last chosen for a single stream (multi-stream starts at 720p)
+    QStringSetting watchSingleQuality = {"/watch/singleQuality", "Source"};
+    /// Last session (JSON), used to prefill the Watch dialog
+    QStringSetting watchLastSession = {"/watch/lastSession", ""};
+    QStringSetting watchWindowGeometry = {"/watch/windowGeometry", ""};
+
     // Image Uploader
     BoolSetting imageUploaderEnabled = {"/external/imageUploader/enabled",
                                         false};

@@ -1,0 +1,554 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#include "widgets/watch/StreamResolver.hpp"
+
+#include "singletons/Settings.hpp"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QPointer>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QUrlQuery>
+#include <QUuid>
+
+namespace chatterino::watch {
+
+namespace {
+
+// Twitch's public web client ID, as used by Xtra and streamlink.
+constexpr const char *GQL_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
+constexpr const char *GQL_URL = "https://gql.twitch.tv/gql";
+constexpr const char *PLAYBACK_TOKEN_HASH =
+    "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9";
+constexpr int DIRECT_TIMEOUT_MS = 10000;
+
+QString hostOf(const QString &url)
+{
+    QUrl u(url.contains("://") ? url : QStringLiteral("https://") + url);
+    return u.host().isEmpty() ? url : u.host();
+}
+
+QByteArray tokenRequestBody(const QString &channel, bool persisted)
+{
+    QJsonObject variables{
+        {"isLive", true}, {"login", channel},     {"isVod", false},
+        {"vodID", ""},    {"playerType", "site"}, {"platform", "web"},
+    };
+
+    QJsonObject root;
+    if (persisted)
+    {
+        root["operationName"] = "PlaybackAccessToken";
+        root["variables"] = variables;
+        root["extensions"] = QJsonObject{
+            {"persistedQuery",
+             QJsonObject{{"version", 1}, {"sha256Hash", PLAYBACK_TOKEN_HASH}}},
+        };
+    }
+    else
+    {
+        root["query"] = QStringLiteral(
+            "query StreamPlaybackAccessToken($login: String!, $platform: "
+            "String!, $playerType: String!) { streamPlaybackAccessToken("
+            "channelName: $login, params: { platform: $platform, playerType: "
+            "$playerType }) { signature value } }");
+        root["variables"] = QJsonObject{
+            {"login", channel},
+            {"platform", "web"},
+            {"playerType", "site"},
+        };
+    }
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+QMap<QString, QString> parseAttributes(const QString &line)
+{
+    static const QRegularExpression re(R"re(([A-Z0-9-]+)=("[^"]*"|[^,]*))re");
+
+    QMap<QString, QString> out;
+    auto it = re.globalMatch(line.mid(line.indexOf(':') + 1));
+    while (it.hasNext())
+    {
+        auto m = it.next();
+        auto value = m.captured(2);
+        if (value.startsWith('"') && value.endsWith('"') && value.size() >= 2)
+        {
+            value = value.mid(1, value.size() - 2);
+        }
+        out.insert(m.captured(1), value);
+    }
+    return out;
+}
+
+}  // namespace
+
+const QStringList &qualityNames()
+{
+    static const QStringList names{
+        QUALITY_SOURCE, "1080p", "720p", "480p", "360p", "160p", QUALITY_AUDIO,
+    };
+    return names;
+}
+
+QList<StreamSource> buildStreamSources()
+{
+    auto *s = getSettings();
+    QList<StreamSource> out;
+
+    if (s->watchUseCustomProxies)
+    {
+        const auto lines = s->watchCustomProxies.getValue().split('\n');
+        for (auto line : lines)
+        {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith('#'))
+            {
+                continue;
+            }
+
+            StreamSource src;
+            src.kind = StreamSource::Kind::CustomProxy;
+            if (line.endsWith(" noparams"))
+            {
+                src.addQueryParams = false;
+                line.chop(QStringLiteral(" noparams").size());
+                line = line.trimmed();
+            }
+            src.customUrl = line;
+            src.label = hostOf(line);
+            out.append(src);
+        }
+    }
+
+    if (s->watchUseStreamProxies)
+    {
+        const auto lines = s->watchStreamProxies.getValue().split('\n');
+        for (auto line : lines)
+        {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith('#'))
+            {
+                continue;
+            }
+
+            auto parts = line.split(' ', Qt::SkipEmptyParts);
+            StreamSource src;
+            src.kind = StreamSource::Kind::HttpProxy;
+            src.proxyUrl = parts.value(0);
+            if (!src.proxyUrl.contains("://"))
+            {
+                src.proxyUrl.prepend("http://");
+            }
+            if (parts.size() > 1)
+            {
+                auto flags = parts.value(1).toLower().split(',');
+                src.proxyToken = flags.contains("token");
+                src.proxyMaster = flags.contains("master");
+                src.proxyMedia = flags.contains("media");
+            }
+            src.label = QUrl(src.proxyUrl).host();
+            out.append(src);
+        }
+    }
+
+    if (s->watchFallbackDirect || out.isEmpty())
+    {
+        StreamSource direct;
+        direct.kind = StreamSource::Kind::Direct;
+        direct.label = QStringLiteral("direct");
+        out.append(direct);
+    }
+
+    return out;
+}
+
+QString buildCustomProxyUrl(const QString &entry, bool addQueryParams,
+                            const QString &channel, const QString &codecs)
+{
+    auto raw = entry;
+    raw.replace(QStringLiteral("$channel"), channel);
+    if (!raw.contains("://"))
+    {
+        raw.prepend(QStringLiteral("https://"));
+    }
+
+    QUrl url(raw);
+    if (!addQueryParams)
+    {
+        return url.toString(QUrl::FullyEncoded);
+    }
+
+    QUrlQuery query(url);
+    auto addIfMissing = [&](const QString &key, const QString &value) {
+        if (!query.hasQueryItem(key) && !value.isEmpty())
+        {
+            query.addQueryItem(key, value);
+        }
+    };
+    addIfMissing("allow_source", "true");
+    addIfMissing("allow_audio_only", "true");
+    addIfMissing("fast_bread", "true");
+    addIfMissing("include_unavailable", "true");
+    addIfMissing("supported_codecs", codecs);
+    url.setQuery(query);
+    return url.toString(QUrl::FullyEncoded);
+}
+
+QList<StreamVariant> parseMultivariantPlaylist(const QByteArray &body,
+                                               const QUrl &base)
+{
+    QList<StreamVariant> out;
+    QMap<QString, QString> mediaNames;  // GROUP-ID -> NAME
+
+    const auto lines = QString::fromUtf8(body).split('\n');
+    std::optional<QMap<QString, QString>> pendingInf;
+
+    for (auto line : lines)
+    {
+        line = line.trimmed();
+        if (line.isEmpty())
+        {
+            continue;
+        }
+
+        if (line.startsWith("#EXT-X-MEDIA:"))
+        {
+            auto attrs = parseAttributes(line);
+            if (attrs.value("TYPE") == "VIDEO")
+            {
+                mediaNames.insert(attrs.value("GROUP-ID"), attrs.value("NAME"));
+            }
+        }
+        else if (line.startsWith("#EXT-X-STREAM-INF:"))
+        {
+            pendingInf = parseAttributes(line);
+        }
+        else if (!line.startsWith('#') && pendingInf)
+        {
+            StreamVariant v;
+            v.url = base.resolved(QUrl(line)).toString(QUrl::FullyEncoded);
+            v.bandwidth = pendingInf->value("BANDWIDTH").toInt();
+            auto res = pendingInf->value("RESOLUTION");
+            v.height = res.section('x', 1, 1).toInt();
+            auto group = pendingInf->value("VIDEO");
+            v.audioOnly = group == "audio_only" || v.height == 0;
+            v.name = mediaNames.value(group);
+            if (v.name.isEmpty())
+            {
+                v.name = v.audioOnly ? QUALITY_AUDIO
+                                     : QStringLiteral("%1p").arg(v.height);
+            }
+            out.append(v);
+            pendingInf.reset();
+        }
+    }
+    return out;
+}
+
+const StreamVariant *pickVariant(const QList<StreamVariant> &variants,
+                                 const QString &quality)
+{
+    if (variants.isEmpty())
+    {
+        return nullptr;
+    }
+
+    const StreamVariant *best = nullptr;  // highest video rendition
+    const StreamVariant *audio = nullptr;
+    for (const auto &v : variants)
+    {
+        if (v.audioOnly)
+        {
+            audio = &v;
+        }
+        else if (best == nullptr || v.height > best->height ||
+                 (v.height == best->height && v.bandwidth > best->bandwidth))
+        {
+            best = &v;
+        }
+    }
+
+    if (quality == QUALITY_AUDIO)
+    {
+        return audio != nullptr ? audio : best;
+    }
+    if (best == nullptr)
+    {
+        return audio;
+    }
+
+    bool ok = false;
+    int target = QString(quality).remove('p').toInt(&ok);
+    if (quality == QUALITY_SOURCE || !ok)
+    {
+        return best;
+    }
+
+    const StreamVariant *pick = nullptr;
+    const StreamVariant *lowest = nullptr;
+    for (const auto &v : variants)
+    {
+        if (v.audioOnly)
+        {
+            continue;
+        }
+        if (lowest == nullptr || v.height < lowest->height)
+        {
+            lowest = &v;
+        }
+        if (v.height <= target &&
+            (pick == nullptr || v.height > pick->height ||
+             (v.height == pick->height && v.bandwidth > pick->bandwidth)))
+        {
+            pick = &v;
+        }
+    }
+    return pick != nullptr ? pick : lowest;
+}
+
+StreamResolver::StreamResolver(QObject *parent)
+    : QObject(parent)
+    , nam_(new QNetworkAccessManager(this))
+{
+}
+
+void StreamResolver::cancel()
+{
+    this->generation_++;
+}
+
+void StreamResolver::request(const QUrl &url, const QByteArray &postBody,
+                             const QString &proxyUrl, int timeoutMs,
+                             HttpCallback cb)
+{
+    auto *nam = this->nam_;
+    if (!proxyUrl.isEmpty())
+    {
+        QUrl p(proxyUrl);
+        nam = new QNetworkAccessManager(this);
+        nam->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, p.host(),
+                                    static_cast<quint16>(p.port(8080)),
+                                    p.userName(), p.password()));
+    }
+
+    QNetworkRequest req(url);
+    req.setTransferTimeout(timeoutMs);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                     QNetworkRequest::NoLessSafeRedirectPolicy);
+
+    QNetworkReply *reply = nullptr;
+    if (postBody.isNull())
+    {
+        reply = nam->get(req);
+    }
+    else
+    {
+        req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        req.setRawHeader("Client-ID", GQL_CLIENT_ID);
+        req.setRawHeader(
+            "X-Device-Id",
+            QUuid::createUuid().toString(QUuid::Id128).left(32).toUtf8());
+        reply = nam->post(req, postBody);
+    }
+
+    QObject::connect(
+        reply, &QNetworkReply::finished, this,
+        [reply, nam, ownNam = nam != this->nam_, cb = std::move(cb)] {
+            auto status =
+                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                    .toInt();
+            QString error;
+            if (reply->error() != QNetworkReply::NoError && status == 0)
+            {
+                error = reply->errorString();
+            }
+            cb(status, reply->readAll(), error);
+            reply->deleteLater();
+            if (ownNam)
+            {
+                nam->deleteLater();
+            }
+        });
+}
+
+void StreamResolver::resolve(const QString &channel, const StreamSource &source,
+                             Callback callback)
+{
+    const int generation = ++this->generation_;
+    auto *s = getSettings();
+    const int proxyTimeout = std::max(500, s->watchProxyTimeoutMs.getValue());
+    const auto codecs = s->watchSupportedCodecs.getValue();
+
+    if (source.kind == StreamSource::Kind::CustomProxy)
+    {
+        QUrl url(buildCustomProxyUrl(source.customUrl, source.addQueryParams,
+                                     channel, codecs));
+        this->fetchMaster(url, {}, proxyTimeout, false, source.label, {},
+                          generation, callback);
+        return;
+    }
+
+    const bool viaProxy = source.kind == StreamSource::Kind::HttpProxy;
+    const auto tokenProxy =
+        viaProxy && source.proxyToken ? source.proxyUrl : QString();
+    const auto masterProxy =
+        viaProxy && source.proxyMaster ? source.proxyUrl : QString();
+    const auto mediaProxy =
+        viaProxy && source.proxyMedia ? source.proxyUrl : QString();
+    const int timeout = viaProxy ? proxyTimeout : DIRECT_TIMEOUT_MS;
+
+    QPointer self(this);
+    this->fetchToken(
+        channel, tokenProxy, true, generation,
+        [self, channel, codecs, masterProxy, mediaProxy, timeout, generation,
+         label = source.label,
+         callback](QString sig, QString token, QString error) {
+            if (self == nullptr || generation != self->generation_)
+            {
+                return;
+            }
+            if (token.isEmpty())
+            {
+                callback({Outcome::Failed,
+                          {},
+                          QStringLiteral("Could not get a playback token: %1")
+                              .arg(error)});
+                return;
+            }
+
+            QUrl url(QStringLiteral(
+                         "https://usher.ttvnw.net/api/v2/channel/hls/%1.m3u8")
+                         .arg(channel));
+            QList<std::pair<QString, QString>> params{
+                {"allow_source", "true"},
+                {"allow_audio_only", "true"},
+                {"fast_bread", "true"},
+                {"include_unavailable", "true"},
+                {"p",
+                 QString::number(QRandomGenerator::global()->bounded(9999999))},
+                {"platform", "web"},
+                {"player_backend", "mediaplayer"},
+                {"sig", sig},
+                {"token", token},
+            };
+            if (!codecs.isEmpty())
+            {
+                params.append({"supported_codecs", codecs});
+            }
+            QStringList parts;
+            for (const auto &[key, value] : params)
+            {
+                parts << key + '=' +
+                             QString::fromLatin1(
+                                 QUrl::toPercentEncoding(value));
+            }
+            url.setQuery(parts.join('&'), QUrl::StrictMode);
+
+            self->fetchMaster(url, masterProxy, timeout, true, label,
+                              mediaProxy, generation, callback);
+        });
+}
+
+void StreamResolver::fetchToken(
+    const QString &channel, const QString &proxyUrl, bool persisted,
+    int generation, std::function<void(QString, QString, QString)> cb)
+{
+    const int timeout =
+        proxyUrl.isEmpty()
+            ? DIRECT_TIMEOUT_MS
+            : std::max(500, getSettings()->watchProxyTimeoutMs.getValue());
+
+    QPointer self(this);
+    this->request(
+        QUrl(GQL_URL), tokenRequestBody(channel, persisted), proxyUrl, timeout,
+        [self, channel, proxyUrl, persisted, generation, cb](
+            int status, const QByteArray &body, const QString &netError) {
+            if (self == nullptr || generation != self->generation_)
+            {
+                return;
+            }
+
+            auto root = QJsonDocument::fromJson(body).object();
+            auto token =
+                root["data"].toObject()["streamPlaybackAccessToken"].toObject();
+            auto value = token["value"].toString();
+            if (!value.isEmpty())
+            {
+                cb(token["signature"].toString(), value, {});
+                return;
+            }
+
+            if (persisted)
+            {
+                // The persisted query hash can rotate; retry with the full
+                // query, like Xtra does.
+                self->fetchToken(channel, proxyUrl, false, generation, cb);
+                return;
+            }
+
+            QString error = netError;
+            if (error.isEmpty())
+            {
+                auto errors = root["errors"].toArray();
+                error = errors.isEmpty()
+                            ? QStringLiteral("HTTP %1").arg(status)
+                            : errors.first().toObject()["message"].toString();
+            }
+            cb({}, {}, error);
+        });
+}
+
+void StreamResolver::fetchMaster(const QUrl &url, const QString &proxyUrl,
+                                 int timeoutMs, bool notFoundMeansOffline,
+                                 const QString &label, const QString &mpvProxy,
+                                 int generation, const Callback &callback)
+{
+    QPointer self(this);
+    this->request(
+        url, QByteArray(), proxyUrl, timeoutMs,
+        [self, url, notFoundMeansOffline, label, mpvProxy, generation,
+         callback](int status, const QByteArray &body, const QString &error) {
+            if (self == nullptr || generation != self->generation_)
+            {
+                return;
+            }
+
+            if (status == 404 && notFoundMeansOffline)
+            {
+                callback({Outcome::Offline, {}, QStringLiteral("Offline")});
+                return;
+            }
+            if (status != 200 || !body.trimmed().startsWith("#EXTM3U"))
+            {
+                callback({Outcome::Failed,
+                          {},
+                          error.isEmpty()
+                              ? QStringLiteral("HTTP %1").arg(status)
+                              : error});
+                return;
+            }
+
+            Result result;
+            result.outcome = Outcome::Ok;
+            result.stream.sourceLabel = label;
+            result.stream.mpvHttpProxy = mpvProxy;
+            result.stream.variants = parseMultivariantPlaylist(body, url);
+            if (result.stream.variants.isEmpty())
+            {
+                callback(
+                    {Outcome::Failed, {}, QStringLiteral("Empty playlist")});
+                return;
+            }
+            callback(result);
+        });
+}
+
+}  // namespace chatterino::watch

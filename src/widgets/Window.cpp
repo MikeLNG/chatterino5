@@ -36,6 +36,7 @@
 #include "widgets/splits/ClosedSplits.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
+#include "widgets/watch/WatchWindow.hpp"
 
 #ifndef NDEBUG
 #    include "providers/twitch/PubSubManager.hpp"
@@ -256,6 +257,13 @@ void Window::addCustomTitlebarButtons()
                });
 
     initUpdateButton(*update, [] {}, this->signalHolder_);
+
+    // Watch window (embedded video player)
+    auto *watchLabel = this->addTitleBarLabel([this] {
+        watch::WatchWindow::openDialog(this);
+    });
+    watchLabel->setText(QStringLiteral("▶ Watch"));
+    watchLabel->setToolTip("Watch streams with their chat");
 
     // account
     this->userLabel_ = this->addTitleBarLabel([this] {

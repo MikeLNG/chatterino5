@@ -714,6 +714,19 @@ set(SOURCE_FILES
         widgets/Window.cpp
         widgets/Window.hpp
 
+        widgets/watch/MpvLoader.cpp
+        widgets/watch/MpvLoader.hpp
+        widgets/watch/MpvWidget.cpp
+        widgets/watch/MpvWidget.hpp
+        widgets/watch/StreamResolver.cpp
+        widgets/watch/StreamResolver.hpp
+        widgets/watch/WatchDialog.cpp
+        widgets/watch/WatchDialog.hpp
+        widgets/watch/WatchPane.cpp
+        widgets/watch/WatchPane.hpp
+        widgets/watch/WatchWindow.cpp
+        widgets/watch/WatchWindow.hpp
+
         widgets/buttons/Button.cpp
         widgets/buttons/Button.hpp
         widgets/buttons/DimButton.cpp
@@ -1051,6 +1064,8 @@ target_link_libraries(${LIBRARY_PROJECT}
         Qt${MAJOR_QT_VERSION}::Gui
         Qt${MAJOR_QT_VERSION}::Network
         Qt${MAJOR_QT_VERSION}::Svg
+        Qt${MAJOR_QT_VERSION}::OpenGL
+        Qt${MAJOR_QT_VERSION}::OpenGLWidgets
         Qt${MAJOR_QT_VERSION}::Concurrent
 
         LibCommuni::LibCommuni
@@ -1323,6 +1338,9 @@ target_include_directories(${LIBRARY_PROJECT} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 
 # semver dependency https://github.com/Neargye/semver
 target_include_directories(${LIBRARY_PROJECT} PUBLIC ${CMAKE_SOURCE_DIR}/lib/semver/include)
+
+# libmpv headers (the library itself is loaded at runtime by the Watch window)
+target_include_directories(${LIBRARY_PROJECT} SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/lib/mpv/include)
 
 # expected-lite dependency https://github.com/martinmoene/expected-lite
 target_include_directories(${LIBRARY_PROJECT} PUBLIC ${CMAKE_SOURCE_DIR}/lib/expected-lite/include)

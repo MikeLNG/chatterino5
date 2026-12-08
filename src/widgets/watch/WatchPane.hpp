@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "widgets/watch/StreamResolver.hpp"
+
+#include <QJsonObject>
+#include <QString>
+#include <QWidget>
+
+class QLabel;
+class QSlider;
+class QSplitter;
+class QStackedWidget;
+class QTimer;
+class QToolButton;
+
+namespace chatterino {
+class Split;
+}  // namespace chatterino
+
+namespace chatterino::watch {
+
+class MpvWidget;
+
+/// What one pane plays. Quality and volume here only apply to the Watch
+/// window; they never change Chatterino's other settings.
+struct PaneConfig {
+    QString channel;
+    QString quality = QUALITY_SOURCE;
+    int volume = 100;
+    bool muted = false;
+
+    QJsonObject toJson() const;
+    static PaneConfig fromJson(const QJsonObject &obj);
+};
+
+enum class ChatPlacement { Below, Right, Left };
+
+/// One stream: a header bar, the video, and that channel's chat.
+class WatchPane : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit WatchPane(int index, QWidget *parent = nullptr);
+    ~WatchPane() override;
+
+    int index() const;
+    void setIndex(int index);
+    void setPaneCount(int count);
+
+    /// Loads the channel (video and chat). An empty channel clears the pane.
+    void setConfig(const PaneConfig &config);
+    const PaneConfig &config() const;
+
+    void setQuality(const QString &quality);
+    void setMuted(bool muted);
+    void setVolume(int volume);
+    void reload();
+    void stopPlayback();
+
+    void setChatPlacement(ChatPlacement placement);
+    ChatPlacement chatPlacement() const;
+    /// Sizes video and chat so the video is exactly 16:9.
+    void fitVideo();
+
+    void setActive(bool active);
+
+Q_SIGNALS:
+    void activated(int index);
+    void replaceRequested(int index);
+    void swapRequested(int from, int to);
+    void fullscreenRequested();
+    void configChanged();
+
+private:
+    void startPlayback();
+    void tryCurrentSource();
+    void playSelectedVariant();
+    void sourceFailed(const QString &reason);
+    void showMessage(const QString &text);
+    void showVideo();
+    void updateHeader();
+    void updateMuteButton();
+    void showMoreMenu();
+    void showQualityMenu();
+
+    int index_;
+    int paneCount_ = 1;
+    PaneConfig config_;
+    ChatPlacement placement_ = ChatPlacement::Below;
+    bool active_ = false;
+
+    QSplitter *splitter_;
+    QWidget *videoColumn_;
+    QWidget *header_;
+    QToolButton *channelButton_;
+    QLabel *statusLabel_;
+    QToolButton *qualityButton_;
+    QToolButton *reloadButton_;
+    QToolButton *muteButton_;
+    QSlider *volumeSlider_;
+    QToolButton *moreButton_;
+    QStackedWidget *stack_;
+    MpvWidget *video_;
+    QLabel *message_;
+    Split *chat_;
+
+    StreamResolver *resolver_;
+    QList<StreamSource> sources_;
+    int sourceIndex_ = 0;
+    QString lastError_;
+    ResolvedStream resolved_;
+    QString currentVariantName_;
+    QTimer *retryTimer_;
+};
+
+}  // namespace chatterino::watch

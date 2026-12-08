@@ -35,6 +35,7 @@
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/TooltipWidget.hpp"
+#include "widgets/watch/WatchWindow.hpp"
 #include "widgets/Window.hpp"
 
 #include <QDrag>
@@ -501,6 +502,11 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
             OPEN_IN_STREAMLINK,
             h->getDisplaySequence(HotkeyCategory::Split, "openInStreamlink"),
             this->split_, &Split::openInStreamlink);
+        menu->addAction(
+            "Watch this channel…", this->split_,
+            [channel = twitchChannel->getName(), split = this->split_] {
+                watch::WatchWindow::openDialog(split->window(), channel);
+            });
 
         if (!getSettings()->customURIScheme.getValue().isEmpty())
         {

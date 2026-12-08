@@ -1,0 +1,357 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#include "widgets/watch/MpvWidget.hpp"
+
+#include "singletons/Settings.hpp"
+#include "widgets/watch/MpvLoader.hpp"
+
+#include <QMetaObject>
+#include <QMouseEvent>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
+#include <QWheelEvent>
+
+#include <algorithm>
+
+namespace chatterino::watch {
+
+namespace {
+
+void *getProcAddress(void * /*ctx*/, const char *name)
+{
+    auto *glctx = QOpenGLContext::currentContext();
+    if (glctx == nullptr)
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<void *>(glctx->getProcAddress(QByteArray(name)));
+}
+
+}  // namespace
+
+MpvWidget::MpvWidget(QWidget *parent)
+    : QOpenGLWidget(parent)
+{
+    this->setMinimumSize(64, 36);
+    this->setMouseTracking(false);
+
+    const auto *api = mpvApi();
+    if (api == nullptr)
+    {
+        return;
+    }
+
+    this->mpv_ = api->create();
+    if (this->mpv_ == nullptr)
+    {
+        return;
+    }
+
+    auto opt = [&](const char *name, const QString &value) {
+        api->setOptionString(this->mpv_, name, value.toUtf8().constData());
+    };
+
+    opt("vo", "libmpv");
+    opt("terminal", "no");
+    opt("msg-level", "all=no");
+    opt("idle", "yes");
+    opt("keep-open", "no");
+    opt("osc", "no");
+    opt("ytdl", "no");
+    opt("input-default-bindings", "no");
+    opt("input-vo-keyboard", "no");
+    opt("network-timeout", "10");
+    opt("hwdec", getSettings()->watchHwdec.getValue());
+    opt("cache", "yes");
+    opt("demuxer-max-bytes", "64MiB");
+    if (getSettings()->watchLowLatency)
+    {
+        // Start near the live edge instead of 3 segments back.
+        opt("demuxer-lavf-o", "live_start_index=-1");
+        opt("cache-pause-wait", "1");
+    }
+
+    if (api->initialize(this->mpv_) < 0)
+    {
+        api->terminateDestroy(this->mpv_);
+        this->mpv_ = nullptr;
+        return;
+    }
+
+    api->observeProperty(this->mpv_, 0, "paused-for-cache", MPV_FORMAT_FLAG);
+    api->setWakeupCallback(this->mpv_, &MpvWidget::onWakeup, this);
+}
+
+MpvWidget::~MpvWidget()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+
+    api->setWakeupCallback(this->mpv_, nullptr, nullptr);
+    this->makeCurrent();
+    this->destroyRenderContext();
+    this->doneCurrent();
+    api->terminateDestroy(this->mpv_);
+    this->mpv_ = nullptr;
+}
+
+bool MpvWidget::isAvailable() const
+{
+    return this->mpv_ != nullptr;
+}
+
+void MpvWidget::play(const QString &url, const QString &httpProxy)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+
+    this->stopping_ = false;
+    api->setPropertyString(this->mpv_, "http-proxy",
+                           httpProxy.toUtf8().constData());
+
+    auto urlBytes = url.toUtf8();
+    const char *cmd[] = {"loadfile", urlBytes.constData(), "replace", nullptr};
+    api->commandAsync(this->mpv_, 0, cmd);
+}
+
+void MpvWidget::stop()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+
+    this->stopping_ = true;
+    const char *cmd[] = {"stop", nullptr};
+    api->commandAsync(this->mpv_, 0, cmd);
+}
+
+void MpvWidget::setVolume(int volume)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+    api->setPropertyString(
+        this->mpv_, "volume",
+        QByteArray::number(std::clamp(volume, 0, 100)).constData());
+}
+
+void MpvWidget::setMuted(bool muted)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+    api->setPropertyString(this->mpv_, "mute", muted ? "yes" : "no");
+}
+
+void MpvWidget::initializeGL()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr || this->render_ != nullptr)
+    {
+        return;
+    }
+
+    // The GL context is recreated when the widget is moved to another
+    // window (e.g. when the Watch layout changes). The render context
+    // belongs to the old GL context, so it has to go with it.
+    QObject::connect(
+        this->context(), &QOpenGLContext::aboutToBeDestroyed, this,
+        [this] {
+            this->makeCurrent();
+            this->destroyRenderContext();
+            this->doneCurrent();
+        },
+        Qt::DirectConnection);
+
+    mpv_opengl_init_params glInit{&getProcAddress, nullptr};
+    int advancedControl = 1;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_API_TYPE,
+         const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
+        {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &glInit},
+        {MPV_RENDER_PARAM_ADVANCED_CONTROL, &advancedControl},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+
+    if (api->renderContextCreate(&this->render_, this->mpv_, params) < 0)
+    {
+        this->render_ = nullptr;
+        return;
+    }
+    api->renderContextSetUpdateCallback(this->render_, &MpvWidget::onUpdate,
+                                        this);
+}
+
+void MpvWidget::paintGL()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->render_ == nullptr)
+    {
+        auto *f = this->context()->functions();
+        f->glClearColor(0, 0, 0, 1);
+        f->glClear(GL_COLOR_BUFFER_BIT);
+        return;
+    }
+
+    const auto dpr = this->devicePixelRatioF();
+    mpv_opengl_fbo fbo{
+        static_cast<int>(this->defaultFramebufferObject()),
+        static_cast<int>(this->width() * dpr),
+        static_cast<int>(this->height() * dpr),
+        0,
+    };
+    int flipY = 1;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
+        {MPV_RENDER_PARAM_FLIP_Y, &flipY},
+        {MPV_RENDER_PARAM_INVALID, nullptr},
+    };
+    api->renderContextRender(this->render_, params);
+}
+
+void MpvWidget::destroyRenderContext()
+{
+    const auto *api = mpvApi();
+    if (api != nullptr && this->render_ != nullptr)
+    {
+        api->renderContextFree(this->render_);
+    }
+    this->render_ = nullptr;
+}
+
+void MpvWidget::onWakeup(void *ctx)
+{
+    // Called from an mpv thread.
+    auto *self = static_cast<MpvWidget *>(ctx);
+    QMetaObject::invokeMethod(
+        self,
+        [self] {
+            self->handleEvents();
+        },
+        Qt::QueuedConnection);
+}
+
+void MpvWidget::onUpdate(void *ctx)
+{
+    // Called from an mpv thread.
+    auto *self = static_cast<MpvWidget *>(ctx);
+    QMetaObject::invokeMethod(
+        self,
+        [self] {
+            self->requestRepaint();
+        },
+        Qt::QueuedConnection);
+}
+
+void MpvWidget::requestRepaint()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->render_ == nullptr)
+    {
+        return;
+    }
+    if ((api->renderContextUpdate(this->render_) & MPV_RENDER_UPDATE_FRAME) !=
+        0)
+    {
+        this->update();
+    }
+}
+
+void MpvWidget::handleEvents()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+
+    while (true)
+    {
+        auto *event = api->waitEvent(this->mpv_, 0);
+        if (event == nullptr || event->event_id == MPV_EVENT_NONE)
+        {
+            break;
+        }
+
+        switch (event->event_id)
+        {
+            case MPV_EVENT_FILE_LOADED:
+                Q_EMIT this->playbackStarted();
+                break;
+
+            case MPV_EVENT_END_FILE: {
+                const auto *end =
+                    static_cast<mpv_event_end_file *>(event->data);
+                if (this->stopping_ || end == nullptr)
+                {
+                    break;
+                }
+                if (end->reason == MPV_END_FILE_REASON_ERROR)
+                {
+                    Q_EMIT this->playbackFailed(
+                        QString::fromUtf8(api->errorString(end->error)));
+                }
+                else if (end->reason == MPV_END_FILE_REASON_EOF)
+                {
+                    Q_EMIT this->playbackEnded();
+                }
+                break;
+            }
+
+            case MPV_EVENT_PROPERTY_CHANGE: {
+                const auto *prop =
+                    static_cast<mpv_event_property *>(event->data);
+                if (prop != nullptr && prop->format == MPV_FORMAT_FLAG &&
+                    qstrcmp(prop->name, "paused-for-cache") == 0)
+                {
+                    Q_EMIT this->bufferingChanged(
+                        *static_cast<int *>(prop->data) != 0);
+                }
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
+}
+
+void MpvWidget::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton)
+    {
+        Q_EMIT this->clicked();
+    }
+    QOpenGLWidget::mousePressEvent(event);
+}
+
+void MpvWidget::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton)
+    {
+        Q_EMIT this->doubleClicked();
+    }
+    QOpenGLWidget::mouseDoubleClickEvent(event);
+}
+
+void MpvWidget::wheelEvent(QWheelEvent *event)
+{
+    Q_EMIT this->wheelVolume(event->angleDelta().y() > 0 ? 5 : -5);
+    event->accept();
+}
+
+}  // namespace chatterino::watch

@@ -24,3 +24,9 @@ SPDX-PackageDownloadLocation = "https://chatterino.com/"
 # ]
 # SPDX-FileCopyrightText = "Contributors to Chatterino <https://chatterino.com>"
 # SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+# Vendored libmpv client API headers (loaded at runtime by the Watch window)
+path = "lib/mpv/**"
+SPDX-FileCopyrightText = "the mpv developers"
+SPDX-License-Identifier = "ISC"

@@ -1,0 +1,69 @@
+# Watch window
+
+Watch up to four Twitch streams with their chats, in one window, using an
+embedded libmpv player and the same playlist proxies as Xtra.
+
+## Opening it
+
+- Click **▶ Watch** in the main window's title bar (Windows), or
+- right-click a channel's chat header → **Watch this channel…**
+
+Either opens the **Watch** dialog. Pick a layout, then a channel, quality,
+mute and volume for each pane, and click **Watch**. Chatterino starts with
+normal chat only; no stream opens until you click Watch.
+
+## Layouts
+
+| Shortcut     | Layout                                                          |
+| ------------ | --------------------------------------------------------------- |
+| Ctrl+1       | 1 stream, chat below                                            |
+| Ctrl+Shift+1 | 1 stream, chat beside                                           |
+| Ctrl+2       | 2 streams side by side, chats below                             |
+| Ctrl+3       | 2 side by side with chats below, plus a wide row: stream + chat |
+| Ctrl+4       | 2×2, one per corner, chat below each                            |
+
+On an LG DualUp (2560×2880) each 2×2 corner is 1280×1440: a 1280×720 video
+with 720px of chat under it.
+
+- **Flip rows** (Ctrl+F): swap the top and bottom rows (3 and 4 streams).
+- **Flip side** (Ctrl+Shift+F): put the chat on the other side of the wide
+  stream (3 streams, and 1 stream with chat beside).
+- Pane **⋯** menu: change channel/quality, swap with another pane, chat
+  position, fit video to 16:9, reload.
+- All dividers can be dragged.
+
+## Quality
+
+- **One stream**: starts at the quality you used last time for a single
+  stream, and remembers changes.
+- **Two or more**: every pane starts at 720p. Lowering one in the dialog (or
+  the pane's quality menu) only applies to that session.
+
+## Audio and controls
+
+- Click a video to give it the audio; the other panes are muted (can be
+  turned off in settings).
+- Mouse wheel over a video: volume. Double-click: full screen (F11).
+- Ctrl+R reloads the active pane, Ctrl+M mutes it, Ctrl+N opens the dialog.
+
+## Proxies
+
+Settings → External tools → **Watch**.
+
+Streams load from each source in order, moving on when one fails, like Xtra:
+
+1. **Playlist proxies** (on by default): one URL per line, `$channel` is
+   replaced with the channel name. Defaults are Xtra's luminous.dev and
+   cdn-perfprod.com list (EU on, NA/SA/AS disabled with `#`).
+2. **HTTP proxies** (off by default):
+   `http://user:pass@host:port token,master,media`. `token` and `master`
+   route the playback token / multivariant playlist through the proxy;
+   `media` makes mpv use the proxy for the stream itself.
+3. **Directly from Twitch** (fallback, on by default).
+
+## libmpv
+
+The player is libmpv, loaded at runtime. Windows builds from CI ship
+`libmpv-2.dll` next to `chatterino.exe`. Elsewhere install libmpv
+(e.g. `libmpv2` on Debian/Ubuntu) or set its path in settings. Without
+libmpv, chat still works and the video panes explain what is missing.

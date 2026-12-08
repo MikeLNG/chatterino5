@@ -1,0 +1,589 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#include "widgets/watch/WatchWindow.hpp"
+
+#include "singletons/Settings.hpp"
+#include "widgets/watch/WatchPane.hpp"
+
+#include <QCloseEvent>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QLabel>
+#include <QShortcut>
+#include <QSplitter>
+#include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace chatterino::watch {
+
+namespace {
+
+QPointer<WatchWindow> &instanceRef()
+{
+    static QPointer<WatchWindow> window;
+    return window;
+}
+
+QSplitter *makeSplitter(Qt::Orientation o)
+{
+    auto *s = new QSplitter(o);
+    s->setChildrenCollapsible(false);
+    s->setHandleWidth(5);
+    return s;
+}
+
+QToolButton *toolButton(const QString &text, const QString &tooltip)
+{
+    auto *b = new QToolButton;
+    b->setText(text);
+    b->setToolTip(tooltip);
+    b->setAutoRaise(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    return b;
+}
+
+}  // namespace
+
+WatchWindow::WatchWindow()
+    : BaseWindow({BaseWindow::EnableCustomFrame, BaseWindow::DisableLayoutSave})
+    , area_(new QWidget)
+    , layoutLabel_(new QLabel)
+    , flipRowsButton_(toolButton("⇅ Flip rows", "Swap top and bottom (Ctrl+F)"))
+    , flipSideButton_(toolButton("⇆ Flip side",
+                                 "Move chat to the other side (Ctrl+Shift+F)"))
+{
+    this->setAttribute(Qt::WA_DeleteOnClose);
+    this->setWindowTitle("Chatterino - Watch");
+
+    auto *toolbar = new QWidget;
+    auto *tl = new QHBoxLayout(toolbar);
+    tl->setContentsMargins(6, 2, 6, 2);
+    auto *watchButton = toolButton("▶ Watch…", "Pick streams (Ctrl+N)");
+    auto *fullscreenButton = toolButton("⛶ Full screen", "Full screen (F11)");
+    tl->addWidget(watchButton);
+    tl->addSpacing(12);
+    tl->addWidget(this->layoutLabel_);
+    tl->addSpacing(12);
+    tl->addWidget(this->flipRowsButton_);
+    tl->addWidget(this->flipSideButton_);
+    tl->addStretch(1);
+    auto *hint = new QLabel(
+        "Click a video for its audio · double-click for full screen");
+    hint->setStyleSheet("color: gray;");
+    tl->addWidget(hint);
+    tl->addSpacing(12);
+    tl->addWidget(fullscreenButton);
+
+    auto *areaLayout = new QVBoxLayout(this->area_);
+    areaLayout->setContentsMargins(0, 0, 0, 0);
+
+    auto *layout = new QVBoxLayout;
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(toolbar);
+    layout->addWidget(this->area_, 1);
+    this->getLayoutContainer()->setLayout(layout);
+
+    QObject::connect(watchButton, &QToolButton::clicked, this, [this] {
+        WatchWindow::openDialog(this);
+    });
+    QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
+        this->toggleFullscreen();
+    });
+    QObject::connect(this->flipRowsButton_, &QToolButton::clicked, this,
+                     [this] {
+                         this->flipRows();
+                     });
+    QObject::connect(this->flipSideButton_, &QToolButton::clicked, this,
+                     [this] {
+                         this->flipSide();
+                     });
+
+    auto session = loadWatchSession();
+    this->flipRows_ = session["flipRows"].toBool(false);
+    this->chatLeft_ = session["chatLeft"].toBool(false);
+
+    auto geometry = QByteArray::fromBase64(
+        getSettings()->watchWindowGeometry.getValue().toLatin1());
+    if (geometry.isEmpty() || !this->restoreGeometry(geometry))
+    {
+        this->resize(1280, 1440);
+    }
+
+    this->installShortcuts();
+}
+
+WatchWindow::~WatchWindow()
+{
+    for (auto *p : this->panes_)
+    {
+        p->stopPlayback();
+    }
+}
+
+WatchWindow *WatchWindow::instance()
+{
+    return instanceRef().data();
+}
+
+void WatchWindow::openDialog(QWidget *parent, const QString &channel)
+{
+    auto *existing = instance();
+    WatchRequest prefill = existing != nullptr
+                               ? existing->currentRequest()
+                               : requestFromSession(loadWatchSession());
+
+    auto name = channel.trimmed().toLower();
+    if (!name.isEmpty())
+    {
+        auto it = std::find_if(prefill.panes.begin(), prefill.panes.end(),
+                               [&](const PaneConfig &p) {
+                                   return p.channel == name;
+                               });
+        if (it == prefill.panes.end())
+        {
+            PaneConfig p;
+            p.channel = name;
+            prefill.panes.prepend(p);
+        }
+    }
+
+    WatchDialog dialog(prefill, existing != nullptr ? existing : parent);
+    if (dialog.exec() != QDialog::Accepted)
+    {
+        return;
+    }
+
+    auto *window = instance();
+    if (window == nullptr)
+    {
+        window = new WatchWindow;
+        instanceRef() = window;
+    }
+    window->show();
+    window->raise();
+    window->activateWindow();
+    window->apply(dialog.result());
+}
+
+WatchPane *WatchWindow::pane(int index)
+{
+    while (this->panes_.size() <= index)
+    {
+        auto *p = new WatchPane(static_cast<int>(this->panes_.size()));
+        QObject::connect(p, &WatchPane::activated, this, [this](int i) {
+            this->setActivePane(i);
+        });
+        QObject::connect(p, &WatchPane::replaceRequested, this, [this](int i) {
+            this->replacePane(i);
+        });
+        QObject::connect(p, &WatchPane::swapRequested, this,
+                         [this](int from, int to) {
+                             this->swapPanes(from, to);
+                         });
+        QObject::connect(p, &WatchPane::fullscreenRequested, this, [this] {
+            this->toggleFullscreen();
+        });
+        QObject::connect(p, &WatchPane::configChanged, this, [this] {
+            this->saveSession();
+        });
+        this->panes_.append(p);
+    }
+    return this->panes_[index];
+}
+
+void WatchWindow::apply(const WatchRequest &request)
+{
+    this->layout_ = request.layout;
+    const int count = paneCount(this->layout_);
+
+    for (int i = 0; i < count; i++)
+    {
+        auto *p = this->pane(i);
+        p->setPaneCount(count);
+        p->setConfig(request.panes.value(i));
+    }
+    for (int i = count; i < this->panes_.size(); i++)
+    {
+        // Unused panes stop playing and leave their chat.
+        this->panes_[i]->setConfig({});
+    }
+
+    this->rebuildLayout();
+
+    // Audio starts on the first unmuted pane.
+    int active = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (!request.panes.value(i).muted)
+        {
+            active = i;
+            break;
+        }
+    }
+    this->activePane_ = -1;
+    for (int i = 0; i < count; i++)
+    {
+        this->panes_[i]->setActive(i == active);
+    }
+    this->activePane_ = active;
+
+    this->saveSession();
+}
+
+WatchRequest WatchWindow::currentRequest() const
+{
+    WatchRequest req;
+    req.layout = this->layout_;
+    const int count = paneCount(this->layout_);
+    for (int i = 0; i < count && i < this->panes_.size(); i++)
+    {
+        req.panes.append(this->panes_[i]->config());
+    }
+    return req;
+}
+
+void WatchWindow::rebuildLayout()
+{
+    const int count = paneCount(this->layout_);
+
+    // Detach every pane before the old splitter tree is deleted.
+    for (auto *p : this->panes_)
+    {
+        p->hide();
+        p->setParent(this->area_);
+    }
+    if (this->root_ != nullptr)
+    {
+        this->root_->deleteLater();
+        this->root_ = nullptr;
+    }
+
+    const auto side =
+        this->chatLeft_ ? ChatPlacement::Left : ChatPlacement::Right;
+    QSplitter *root = nullptr;
+
+    switch (this->layout_)
+    {
+        case WatchLayout::Single:
+        case WatchLayout::SingleSide: {
+            root = makeSplitter(Qt::Vertical);
+            auto *p = this->pane(0);
+            p->setChatPlacement(this->layout_ == WatchLayout::Single
+                                    ? ChatPlacement::Below
+                                    : side);
+            root->addWidget(p);
+            break;
+        }
+
+        case WatchLayout::Dual: {
+            root = makeSplitter(Qt::Horizontal);
+            for (int i = 0; i < 2; i++)
+            {
+                this->pane(i)->setChatPlacement(ChatPlacement::Below);
+                root->addWidget(this->pane(i));
+            }
+            break;
+        }
+
+        case WatchLayout::Triple: {
+            root = makeSplitter(Qt::Vertical);
+            auto *pair = makeSplitter(Qt::Horizontal);
+            for (int i = 0; i < 2; i++)
+            {
+                this->pane(i)->setChatPlacement(ChatPlacement::Below);
+                pair->addWidget(this->pane(i));
+            }
+            auto *wide = this->pane(2);
+            wide->setChatPlacement(side);
+            if (this->flipRows_)
+            {
+                root->addWidget(wide);
+                root->addWidget(pair);
+            }
+            else
+            {
+                root->addWidget(pair);
+                root->addWidget(wide);
+            }
+            break;
+        }
+
+        case WatchLayout::Quad: {
+            root = makeSplitter(Qt::Vertical);
+            auto *top = makeSplitter(Qt::Horizontal);
+            auto *bottom = makeSplitter(Qt::Horizontal);
+            for (int i = 0; i < 4; i++)
+            {
+                this->pane(i)->setChatPlacement(ChatPlacement::Below);
+                (i < 2 ? top : bottom)->addWidget(this->pane(i));
+            }
+            root->addWidget(this->flipRows_ ? bottom : top);
+            root->addWidget(this->flipRows_ ? top : bottom);
+            break;
+        }
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        this->pane(i)->show();
+    }
+
+    this->root_ = root;
+    this->area_->layout()->addWidget(root);
+    this->updateToolbar();
+
+    // Sizes are only known once the new tree has been laid out.
+    QTimer::singleShot(0, this, [this] {
+        this->fitAll();
+    });
+}
+
+void WatchWindow::fitAll()
+{
+    if (this->root_ == nullptr)
+    {
+        return;
+    }
+
+    const int w = this->root_->width();
+    const int h = this->root_->height();
+    const int count = this->root_->count();
+
+    if (this->layout_ == WatchLayout::Triple && count == 2)
+    {
+        // The wide row: its video takes ~2/3 of the width at 16:9.
+        int wideH = (w * 2 / 3) * 9 / 16 + 26;
+        wideH = std::clamp(wideH, 120, std::max(120, h - 300));
+        QList<int> sizes{h - wideH, wideH};
+        if (this->flipRows_)
+        {
+            std::swap(sizes[0], sizes[1]);
+        }
+        this->root_->setSizes(sizes);
+    }
+    else if (count > 1)
+    {
+        const int total = this->root_->orientation() == Qt::Vertical ? h : w;
+        this->root_->setSizes(QList<int>(count, total / count));
+    }
+
+    for (auto *child : this->root_->findChildren<QSplitter *>(
+             QString(), Qt::FindDirectChildrenOnly))
+    {
+        if (child->count() > 1)
+        {
+            const int total = child->orientation() == Qt::Vertical
+                                  ? child->height()
+                                  : child->width();
+            child->setSizes(QList<int>(child->count(), total / child->count()));
+        }
+    }
+
+    // Let the splitters apply, then make every video 16:9.
+    QTimer::singleShot(0, this, [this] {
+        const int n = paneCount(this->layout_);
+        for (int i = 0; i < n && i < this->panes_.size(); i++)
+        {
+            this->panes_[i]->fitVideo();
+        }
+    });
+}
+
+void WatchWindow::setActivePane(int index)
+{
+    const int count = paneCount(this->layout_);
+    if (index < 0 || index >= count)
+    {
+        return;
+    }
+
+    this->activePane_ = index;
+    const bool follow = getSettings()->watchAudioFollowsClick && count > 1;
+    for (int i = 0; i < count; i++)
+    {
+        auto *p = this->panes_[i];
+        p->setActive(i == index);
+        if (follow)
+        {
+            p->setMuted(i != index);
+        }
+    }
+    this->saveSession();
+}
+
+void WatchWindow::swapPanes(int from, int to)
+{
+    const int count = paneCount(this->layout_);
+    if (from < 0 || to < 0 || from >= count || to >= count || from == to)
+    {
+        return;
+    }
+
+    auto a = this->panes_[from]->config();
+    auto b = this->panes_[to]->config();
+    this->panes_[from]->setConfig(b);
+    this->panes_[to]->setConfig(a);
+    this->saveSession();
+}
+
+void WatchWindow::replacePane(int index)
+{
+    if (index < 0 || index >= this->panes_.size())
+    {
+        return;
+    }
+
+    WatchDialog dialog(index, this->panes_[index]->config(), this);
+    if (dialog.exec() != QDialog::Accepted)
+    {
+        return;
+    }
+    auto req = dialog.result();
+    if (!req.panes.isEmpty())
+    {
+        this->panes_[index]->setConfig(req.panes.first());
+        this->saveSession();
+    }
+}
+
+void WatchWindow::flipRows()
+{
+    if (this->layout_ != WatchLayout::Triple &&
+        this->layout_ != WatchLayout::Quad)
+    {
+        return;
+    }
+    this->flipRows_ = !this->flipRows_;
+    this->rebuildLayout();
+    this->saveSession();
+}
+
+void WatchWindow::flipSide()
+{
+    if (this->layout_ != WatchLayout::Triple &&
+        this->layout_ != WatchLayout::SingleSide)
+    {
+        return;
+    }
+    this->chatLeft_ = !this->chatLeft_;
+    this->rebuildLayout();
+    this->saveSession();
+}
+
+void WatchWindow::toggleFullscreen()
+{
+    if (this->isFullScreen())
+    {
+        this->showNormal();
+    }
+    else
+    {
+        this->showFullScreen();
+    }
+}
+
+void WatchWindow::updateToolbar()
+{
+    this->layoutLabel_->setText(layoutName(this->layout_));
+    this->flipRowsButton_->setVisible(this->layout_ == WatchLayout::Triple ||
+                                      this->layout_ == WatchLayout::Quad);
+    this->flipSideButton_->setVisible(this->layout_ == WatchLayout::Triple ||
+                                      this->layout_ == WatchLayout::SingleSide);
+}
+
+void WatchWindow::saveSession()
+{
+    auto session = loadWatchSession();
+    session["layout"] = static_cast<int>(this->layout_);
+    session["flipRows"] = this->flipRows_;
+    session["chatLeft"] = this->chatLeft_;
+    QJsonArray panes;
+    for (const auto &p : this->currentRequest().panes)
+    {
+        panes.append(p.toJson());
+    }
+    session["panes"] = panes;
+    saveWatchSession(session);
+}
+
+void WatchWindow::installShortcuts()
+{
+    auto add = [this](const QKeySequence &seq, auto fn) {
+        auto *s = new QShortcut(seq, this);
+        s->setContext(Qt::WindowShortcut);
+        QObject::connect(s, &QShortcut::activated, this, fn);
+    };
+
+    auto openWith = [this](WatchLayout layout) {
+        return [this, layout] {
+            // Same flow as Xtra: choose streams and quality before watching.
+            auto prefill = this->currentRequest();
+            prefill.layout = layout;
+            WatchDialog dialog(prefill, this);
+            if (dialog.exec() == QDialog::Accepted)
+            {
+                this->apply(dialog.result());
+            }
+        };
+    };
+
+    add(QKeySequence("Ctrl+N"), [this] {
+        WatchWindow::openDialog(this);
+    });
+    add(QKeySequence("Ctrl+1"), openWith(WatchLayout::Single));
+    add(QKeySequence("Ctrl+Shift+1"), openWith(WatchLayout::SingleSide));
+    add(QKeySequence("Ctrl+2"), openWith(WatchLayout::Dual));
+    add(QKeySequence("Ctrl+3"), openWith(WatchLayout::Triple));
+    add(QKeySequence("Ctrl+4"), openWith(WatchLayout::Quad));
+    add(QKeySequence("Ctrl+F"), [this] {
+        this->flipRows();
+    });
+    add(QKeySequence("Ctrl+Shift+F"), [this] {
+        this->flipSide();
+    });
+    add(QKeySequence("F11"), [this] {
+        this->toggleFullscreen();
+    });
+    add(QKeySequence("Ctrl+R"), [this] {
+        if (this->activePane_ >= 0 && this->activePane_ < this->panes_.size())
+        {
+            this->panes_[this->activePane_]->reload();
+        }
+    });
+    add(QKeySequence("Ctrl+M"), [this] {
+        if (this->activePane_ >= 0 && this->activePane_ < this->panes_.size())
+        {
+            auto *p = this->panes_[this->activePane_];
+            p->setMuted(!p->config().muted);
+            this->saveSession();
+        }
+    });
+}
+
+void WatchWindow::resizeEvent(QResizeEvent *event)
+{
+    BaseWindow::resizeEvent(event);
+    QTimer::singleShot(0, this, [this] {
+        this->fitAll();
+    });
+}
+
+void WatchWindow::closeEvent(QCloseEvent *event)
+{
+    this->saveSession();
+    getSettings()->watchWindowGeometry.setValue(
+        QString::fromLatin1(this->saveGeometry().toBase64()));
+    for (auto *p : this->panes_)
+    {
+        p->stopPlayback();
+    }
+    BaseWindow::closeEvent(event);
+}
+
+}  // namespace chatterino::watch

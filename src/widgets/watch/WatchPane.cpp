@@ -1,0 +1,593 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#include "widgets/watch/WatchPane.hpp"
+
+#include "Application.hpp"
+#include "common/Channel.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
+#include "singletons/Settings.hpp"
+#include "widgets/splits/Split.hpp"
+#include "widgets/watch/MpvLoader.hpp"
+#include "widgets/watch/MpvWidget.hpp"
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMenu>
+#include <QSlider>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace chatterino::watch {
+
+namespace {
+
+constexpr int HEADER_HEIGHT = 26;
+constexpr int OFFLINE_RETRY_MS = 60 * 1000;
+constexpr int ENDED_RETRY_MS = 3 * 1000;
+
+QToolButton *makeButton(QWidget *parent, const QString &text,
+                        const QString &tooltip)
+{
+    auto *b = new QToolButton(parent);
+    b->setText(text);
+    b->setToolTip(tooltip);
+    b->setAutoRaise(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    return b;
+}
+
+}  // namespace
+
+QJsonObject PaneConfig::toJson() const
+{
+    return {
+        {"channel", this->channel},
+        {"quality", this->quality},
+        {"volume", this->volume},
+        {"muted", this->muted},
+    };
+}
+
+PaneConfig PaneConfig::fromJson(const QJsonObject &obj)
+{
+    PaneConfig c;
+    c.channel = obj["channel"].toString();
+    c.quality = obj["quality"].toString(QUALITY_SOURCE);
+    if (!qualityNames().contains(c.quality))
+    {
+        c.quality = QUALITY_SOURCE;
+    }
+    c.volume = std::clamp(obj["volume"].toInt(100), 0, 100);
+    c.muted = obj["muted"].toBool(false);
+    return c;
+}
+
+WatchPane::WatchPane(int index, QWidget *parent)
+    : QWidget(parent)
+    , index_(index)
+    , splitter_(new QSplitter(this))
+    , videoColumn_(new QWidget)
+    , header_(new QWidget(this->videoColumn_))
+    , channelButton_(makeButton(this->header_, {}, "Change channel"))
+    , statusLabel_(new QLabel(this->header_))
+    , qualityButton_(makeButton(this->header_, {}, "Quality"))
+    , reloadButton_(makeButton(this->header_, "⟳", "Reload stream"))
+    , muteButton_(makeButton(this->header_, {}, "Mute"))
+    , volumeSlider_(new QSlider(Qt::Horizontal, this->header_))
+    , moreButton_(makeButton(this->header_, "⋯", "More"))
+    , stack_(new QStackedWidget(this->videoColumn_))
+    , video_(new MpvWidget)
+    , message_(new QLabel)
+    , chat_(new Split(static_cast<QWidget *>(nullptr)))
+    , resolver_(new StreamResolver(this))
+    , retryTimer_(new QTimer(this))
+{
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->addWidget(this->splitter_);
+    this->splitter_->setChildrenCollapsible(false);
+    this->splitter_->setHandleWidth(4);
+
+    // Header
+    this->header_->setObjectName("watchPaneHeader");
+    this->header_->setFixedHeight(HEADER_HEIGHT);
+    auto *hl = new QHBoxLayout(this->header_);
+    hl->setContentsMargins(6, 0, 4, 0);
+    hl->setSpacing(4);
+    this->channelButton_->setStyleSheet("font-weight: bold;");
+    this->statusLabel_->setStyleSheet("color: #a0a0a8;");
+    this->statusLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
+    this->volumeSlider_->setRange(0, 100);
+    this->volumeSlider_->setFixedWidth(80);
+    this->volumeSlider_->setFocusPolicy(Qt::NoFocus);
+    hl->addWidget(this->channelButton_);
+    hl->addWidget(this->statusLabel_, 1);
+    hl->addWidget(this->qualityButton_);
+    hl->addWidget(this->reloadButton_);
+    hl->addWidget(this->muteButton_);
+    hl->addWidget(this->volumeSlider_);
+    hl->addWidget(this->moreButton_);
+
+    // Video
+    this->message_->setAlignment(Qt::AlignCenter);
+    this->message_->setWordWrap(true);
+    this->message_->setStyleSheet(
+        "background: black; color: #c8c8d0; padding: 12px;");
+    this->stack_->addWidget(this->video_);
+    this->stack_->addWidget(this->message_);
+    this->stack_->setStyleSheet("background: black;");
+
+    auto *vl = new QVBoxLayout(this->videoColumn_);
+    vl->setContentsMargins(0, 0, 0, 0);
+    vl->setSpacing(0);
+    vl->addWidget(this->header_);
+    vl->addWidget(this->stack_, 1);
+
+    this->splitter_->addWidget(this->videoColumn_);
+    this->splitter_->addWidget(this->chat_);
+    this->setChatPlacement(ChatPlacement::Below);
+    this->setActive(false);
+
+    // Wiring
+    QObject::connect(this->channelButton_, &QToolButton::clicked, this, [this] {
+        Q_EMIT this->replaceRequested(this->index_);
+    });
+    QObject::connect(this->qualityButton_, &QToolButton::clicked, this, [this] {
+        this->showQualityMenu();
+    });
+    QObject::connect(this->reloadButton_, &QToolButton::clicked, this, [this] {
+        this->reload();
+    });
+    QObject::connect(this->muteButton_, &QToolButton::clicked, this, [this] {
+        this->setMuted(!this->config_.muted);
+        Q_EMIT this->configChanged();
+    });
+    QObject::connect(this->volumeSlider_, &QSlider::valueChanged, this,
+                     [this](int v) {
+                         this->setVolume(v);
+                     });
+    QObject::connect(this->volumeSlider_, &QSlider::sliderReleased, this,
+                     [this] {
+                         Q_EMIT this->configChanged();
+                     });
+    QObject::connect(this->moreButton_, &QToolButton::clicked, this, [this] {
+        this->showMoreMenu();
+    });
+
+    QObject::connect(this->video_, &MpvWidget::clicked, this, [this] {
+        Q_EMIT this->activated(this->index_);
+    });
+    QObject::connect(this->video_, &MpvWidget::doubleClicked, this, [this] {
+        Q_EMIT this->fullscreenRequested();
+    });
+    QObject::connect(
+        this->video_, &MpvWidget::wheelVolume, this, [this](int delta) {
+            this->volumeSlider_->setValue(this->config_.volume + delta);
+            Q_EMIT this->configChanged();
+        });
+    QObject::connect(this->video_, &MpvWidget::playbackStarted, this, [this] {
+        this->showVideo();
+        this->updateHeader();
+    });
+    QObject::connect(this->video_, &MpvWidget::playbackFailed, this,
+                     [this](const QString &reason) {
+                         this->sourceFailed(reason);
+                     });
+    QObject::connect(this->video_, &MpvWidget::playbackEnded, this, [this] {
+        // A live stream "ends" when it goes offline or a proxy drops it.
+        this->statusLabel_->setText("Stream ended, reconnecting…");
+        this->retryTimer_->start(ENDED_RETRY_MS);
+    });
+    QObject::connect(this->video_, &MpvWidget::bufferingChanged, this,
+                     [this](bool buffering) {
+                         if (buffering)
+                         {
+                             this->statusLabel_->setText("Buffering…");
+                         }
+                         else
+                         {
+                             this->updateHeader();
+                         }
+                     });
+
+    this->retryTimer_->setSingleShot(true);
+    QObject::connect(this->retryTimer_, &QTimer::timeout, this, [this] {
+        this->startPlayback();
+    });
+
+    this->updateMuteButton();
+    this->updateHeader();
+}
+
+WatchPane::~WatchPane()
+{
+    this->resolver_->cancel();
+}
+
+int WatchPane::index() const
+{
+    return this->index_;
+}
+
+void WatchPane::setIndex(int index)
+{
+    this->index_ = index;
+}
+
+void WatchPane::setPaneCount(int count)
+{
+    this->paneCount_ = count;
+}
+
+const PaneConfig &WatchPane::config() const
+{
+    return this->config_;
+}
+
+void WatchPane::setConfig(const PaneConfig &config)
+{
+    const bool channelChanged =
+        config.channel.compare(this->config_.channel, Qt::CaseInsensitive) != 0;
+    this->config_ = config;
+    this->config_.channel = config.channel.trimmed().toLower();
+
+    {
+        QSignalBlocker block(this->volumeSlider_);
+        this->volumeSlider_->setValue(this->config_.volume);
+    }
+    this->video_->setVolume(this->config_.volume);
+    this->video_->setMuted(this->config_.muted);
+    this->updateMuteButton();
+
+    if (channelChanged || this->chat_->getChannel()->isEmpty())
+    {
+        if (this->config_.channel.isEmpty())
+        {
+            this->chat_->setChannel(Channel::getEmpty());
+        }
+        else
+        {
+            this->chat_->setChannel(
+                getApp()->getTwitch()->getOrAddChannel(this->config_.channel));
+        }
+    }
+
+    this->startPlayback();
+}
+
+void WatchPane::setQuality(const QString &quality)
+{
+    if (this->config_.quality == quality)
+    {
+        return;
+    }
+    this->config_.quality = quality;
+    if (this->paneCount_ == 1)
+    {
+        // Single stream quality is remembered; multi-stream is per session.
+        getSettings()->watchSingleQuality.setValue(quality);
+    }
+    if (!this->resolved_.variants.isEmpty())
+    {
+        this->playSelectedVariant();
+    }
+    this->updateHeader();
+    Q_EMIT this->configChanged();
+}
+
+void WatchPane::setMuted(bool muted)
+{
+    this->config_.muted = muted;
+    this->video_->setMuted(muted);
+    this->updateMuteButton();
+}
+
+void WatchPane::setVolume(int volume)
+{
+    this->config_.volume = std::clamp(volume, 0, 100);
+    this->video_->setVolume(this->config_.volume);
+    if (this->config_.muted && volume > 0)
+    {
+        this->setMuted(false);
+    }
+}
+
+void WatchPane::reload()
+{
+    this->startPlayback();
+}
+
+void WatchPane::stopPlayback()
+{
+    this->retryTimer_->stop();
+    this->resolver_->cancel();
+    this->video_->stop();
+}
+
+void WatchPane::startPlayback()
+{
+    this->retryTimer_->stop();
+    this->resolver_->cancel();
+    this->resolved_ = {};
+    this->currentVariantName_.clear();
+    this->lastError_.clear();
+
+    if (this->config_.channel.isEmpty())
+    {
+        this->video_->stop();
+        this->showMessage("No channel.\nClick the channel name above to pick "
+                          "one.");
+        this->updateHeader();
+        return;
+    }
+
+    if (!this->video_->isAvailable())
+    {
+        this->showMessage(mpvLoadError().isEmpty()
+                              ? QStringLiteral("The video player could not "
+                                               "start.")
+                              : mpvLoadError());
+        this->updateHeader();
+        return;
+    }
+
+    this->sources_ = buildStreamSources();
+    this->sourceIndex_ = 0;
+    this->tryCurrentSource();
+}
+
+void WatchPane::tryCurrentSource()
+{
+    if (this->sourceIndex_ >= this->sources_.size())
+    {
+        this->video_->stop();
+        this->showMessage(QStringLiteral("Couldn't load %1.\n%2")
+                              .arg(this->config_.channel, this->lastError_));
+        this->statusLabel_->setText("Failed");
+        return;
+    }
+
+    const auto &source = this->sources_.at(this->sourceIndex_);
+    this->statusLabel_->setText(
+        QStringLiteral("Loading via %1…").arg(source.label));
+
+    this->resolver_->resolve(
+        this->config_.channel, source,
+        [this](const StreamResolver::Result &result) {
+            switch (result.outcome)
+            {
+                case StreamResolver::Outcome::Ok:
+                    this->resolved_ = result.stream;
+                    this->playSelectedVariant();
+                    break;
+
+                case StreamResolver::Outcome::Offline:
+                    this->video_->stop();
+                    this->showMessage(QStringLiteral("%1 is offline.\nChecking "
+                                                     "again every minute.")
+                                          .arg(this->config_.channel));
+                    this->statusLabel_->setText("Offline");
+                    this->retryTimer_->start(OFFLINE_RETRY_MS);
+                    break;
+
+                case StreamResolver::Outcome::Failed:
+                    this->sourceFailed(result.error);
+                    break;
+            }
+        });
+}
+
+void WatchPane::sourceFailed(const QString &reason)
+{
+    if (this->sourceIndex_ < this->sources_.size())
+    {
+        this->lastError_ = QStringLiteral("%1: %2").arg(
+            this->sources_.at(this->sourceIndex_).label, reason);
+    }
+    this->sourceIndex_++;
+    this->resolved_ = {};
+    this->tryCurrentSource();
+}
+
+void WatchPane::playSelectedVariant()
+{
+    const auto *variant =
+        pickVariant(this->resolved_.variants, this->config_.quality);
+    if (variant == nullptr)
+    {
+        this->sourceFailed("No playable rendition");
+        return;
+    }
+    this->currentVariantName_ = variant->name;
+    this->video_->play(variant->url, this->resolved_.mpvHttpProxy);
+    this->updateHeader();
+}
+
+void WatchPane::showMessage(const QString &text)
+{
+    this->message_->setText(text);
+    this->stack_->setCurrentWidget(this->message_);
+}
+
+void WatchPane::showVideo()
+{
+    this->stack_->setCurrentWidget(this->video_);
+}
+
+void WatchPane::updateHeader()
+{
+    this->channelButton_->setText(this->config_.channel.isEmpty()
+                                      ? QStringLiteral("Pick channel…")
+                                      : this->config_.channel);
+    this->qualityButton_->setText(this->config_.quality + " ▾");
+
+    if (!this->currentVariantName_.isEmpty() &&
+        this->sourceIndex_ < this->sources_.size())
+    {
+        this->statusLabel_->setText(
+            QStringLiteral("%1 · via %2")
+                .arg(this->currentVariantName_,
+                     this->sources_.at(this->sourceIndex_).label));
+    }
+}
+
+void WatchPane::updateMuteButton()
+{
+    this->muteButton_->setText(this->config_.muted ? "🔇" : "🔊");
+    this->muteButton_->setToolTip(this->config_.muted ? "Unmute" : "Mute");
+}
+
+void WatchPane::showQualityMenu()
+{
+    QMenu menu(this);
+    QStringList available;
+    for (const auto &v : this->resolved_.variants)
+    {
+        available << v.name;
+    }
+
+    for (const auto &q : qualityNames())
+    {
+        auto *action = menu.addAction(q, this, [this, q] {
+            this->setQuality(q);
+        });
+        action->setCheckable(true);
+        action->setChecked(q == this->config_.quality);
+    }
+    if (!available.isEmpty())
+    {
+        menu.addSeparator();
+        auto *info = menu.addAction("Stream has: " + available.join(", "));
+        info->setEnabled(false);
+    }
+    menu.exec(this->qualityButton_->mapToGlobal(
+        this->qualityButton_->rect().bottomLeft()));
+}
+
+void WatchPane::showMoreMenu()
+{
+    QMenu menu(this);
+    menu.addAction("Change channel / quality…", this, [this] {
+        Q_EMIT this->replaceRequested(this->index_);
+    });
+
+    if (this->paneCount_ > 1)
+    {
+        auto *swap = menu.addMenu("Swap with");
+        for (int i = 0; i < this->paneCount_; i++)
+        {
+            if (i == this->index_)
+            {
+                continue;
+            }
+            swap->addAction(QStringLiteral("Pane %1").arg(i + 1), this,
+                            [this, i] {
+                                Q_EMIT this->swapRequested(this->index_, i);
+                            });
+        }
+    }
+
+    auto *chatMenu = menu.addMenu("Chat position");
+    auto addPlacement = [&](const QString &name, ChatPlacement p) {
+        auto *a = chatMenu->addAction(name, this, [this, p] {
+            this->setChatPlacement(p);
+            this->fitVideo();
+        });
+        a->setCheckable(true);
+        a->setChecked(this->placement_ == p);
+    };
+    addPlacement("Below video", ChatPlacement::Below);
+    addPlacement("Right of video", ChatPlacement::Right);
+    addPlacement("Left of video", ChatPlacement::Left);
+
+    menu.addAction("Fit video to 16:9", this, [this] {
+        this->fitVideo();
+    });
+    menu.addAction("Reload", this, [this] {
+        this->reload();
+    });
+    menu.addSeparator();
+    menu.addAction("Full screen (double-click video)", this, [this] {
+        Q_EMIT this->fullscreenRequested();
+    });
+
+    menu.exec(
+        this->moreButton_->mapToGlobal(this->moreButton_->rect().bottomLeft()));
+}
+
+void WatchPane::setChatPlacement(ChatPlacement placement)
+{
+    this->placement_ = placement;
+    if (placement == ChatPlacement::Below)
+    {
+        this->splitter_->setOrientation(Qt::Vertical);
+        this->splitter_->insertWidget(0, this->videoColumn_);
+    }
+    else
+    {
+        this->splitter_->setOrientation(Qt::Horizontal);
+        if (placement == ChatPlacement::Right)
+        {
+            this->splitter_->insertWidget(0, this->videoColumn_);
+        }
+        else
+        {
+            this->splitter_->insertWidget(0, this->chat_);
+        }
+    }
+    this->splitter_->setStretchFactor(
+        this->splitter_->indexOf(this->videoColumn_), 0);
+    this->splitter_->setStretchFactor(this->splitter_->indexOf(this->chat_), 1);
+}
+
+ChatPlacement WatchPane::chatPlacement() const
+{
+    return this->placement_;
+}
+
+void WatchPane::fitVideo()
+{
+    const int w = this->splitter_->width();
+    const int h = this->splitter_->height();
+    if (w <= 0 || h <= 0)
+    {
+        return;
+    }
+
+    const int minChat = 160;
+    QList<int> sizes;
+    if (this->placement_ == ChatPlacement::Below)
+    {
+        int videoH = w * 9 / 16 + HEADER_HEIGHT;
+        videoH = std::clamp(videoH, 90, std::max(90, h - minChat));
+        sizes = {videoH, h - videoH};
+    }
+    else
+    {
+        int videoW = (h - HEADER_HEIGHT) * 16 / 9;
+        videoW = std::clamp(videoW, 160, std::max(160, w - minChat));
+        sizes = {videoW, w - videoW};
+        if (this->placement_ == ChatPlacement::Left)
+        {
+            std::swap(sizes[0], sizes[1]);
+        }
+    }
+    this->splitter_->setSizes(sizes);
+}
+
+void WatchPane::setActive(bool active)
+{
+    this->active_ = active;
+    this->header_->setStyleSheet(
+        active ? "#watchPaneHeader { background: #3a2a5c; }"
+               : "#watchPaneHeader { background: #1f1f23; }");
+}
+
+}  // namespace chatterino::watch

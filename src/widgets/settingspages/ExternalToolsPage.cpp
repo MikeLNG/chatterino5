@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 
 #include <algorithm>
@@ -170,6 +171,77 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
 
         SettingWidget::lineEdit("Custom stream player URI Scheme",
                                 s.customURIScheme, "custom-player-scheme://")
+            ->addTo(layout);
+    }
+
+    {
+        auto *form = new QFormLayout;
+        layout.addTitle("Watch");
+        layout.addDescription(
+            "The Watch window plays up to four streams with their chats, "
+            "using libmpv. On Windows, put libmpv-2.dll next to "
+            "chatterino.exe. Streams load through the proxies below (the same "
+            "ones Xtra uses), in order, falling back to the next one when a "
+            "proxy fails.");
+
+        layout.addLayout(form);
+        SettingWidget::lineEdit("libmpv path", s.watchLibmpvPath,
+                                "leave empty to search next to chatterino")
+            ->addTo(layout, form);
+        SettingWidget::lineEdit("Hardware decoding", s.watchHwdec, "auto-safe")
+            ->setTooltip("mpv's hwdec option: auto-safe, d3d11va, nvdec, no, …")
+            ->addTo(layout, form);
+        SettingWidget::lineEdit("Supported codecs", s.watchSupportedCodecs,
+                                "h265,h264")
+            ->setTooltip("Sent to Twitch; add av1 if your GPU decodes it")
+            ->addTo(layout, form);
+        SettingWidget::intInput(
+            "Proxy timeout", s.watchProxyTimeoutMs,
+            {.min = 500, .max = 30000, .singleStep = 500, .suffix = " ms"})
+            ->addTo(layout, form);
+
+        SettingWidget::checkbox("Start near the live edge (lower latency)",
+                                s.watchLowLatency)
+            ->addTo(layout);
+        SettingWidget::checkbox(
+            "Clicking a video gives it the audio and mutes the others",
+            s.watchAudioFollowsClick)
+            ->addTo(layout);
+        SettingWidget::checkbox("Use custom playlist proxies",
+                                s.watchUseCustomProxies)
+            ->addTo(layout);
+
+        auto addListEditor = [&](QStringSetting &setting,
+                                 const QString &description) {
+            layout.addDescription(description);
+            auto *edit = new QPlainTextEdit;
+            edit->setPlainText(setting.getValue());
+            edit->setMinimumHeight(140);
+            QObject::connect(edit, &QPlainTextEdit::textChanged, edit,
+                             [edit, &setting] {
+                                 setting.setValue(edit->toPlainText());
+                             });
+            layout.addWidget(edit);
+        };
+
+        addListEditor(
+            s.watchCustomProxies,
+            "Playlist proxies, one per line. $channel is replaced with the "
+            "channel name. Start a line with # to disable it; end it with "
+            "\" noparams\" to stop the playlist parameters being added.");
+
+        SettingWidget::checkbox("Use HTTP proxies", s.watchUseStreamProxies)
+            ->addTo(layout);
+        addListEditor(
+            s.watchStreamProxies,
+            "HTTP proxies, one per line: http://user:pass@host:port followed "
+            "by "
+            "what to send through it, e.g. \"token,master,media\". \"media\" "
+            "makes mpv use the proxy for the whole stream.");
+
+        SettingWidget::checkbox(
+            "Fall back to loading directly from Twitch if every proxy fails",
+            s.watchFallbackDirect)
             ->addTo(layout);
     }
 

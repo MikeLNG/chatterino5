@@ -298,6 +298,24 @@ jobs:
           cp bin/chatterino.exe Chatterino2/
           ..\.CI\deploy-crt.ps1 Chatterino2
 
+      - name: Bundle libmpv for the Watch window (windows)
+        if: startsWith(matrix.os, 'windows')
+        shell: pwsh
+        working-directory: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Latest libmpv dev build (x86_64, baseline CPU) from shinchiro's mpv-winbuild-cmake
+          $assets = gh release view --repo shinchiro/mpv-winbuild-cmake --json assets | ConvertFrom-Json
+          $asset = $assets.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
+          if (-not $asset) { throw "No mpv-dev-x86_64 asset found" }
+          Write-Host "Using $($asset.name)"
+          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern $asset.name --dir mpv-dev
+          7z x "mpv-dev/$($asset.name)" -ompv-dev/extracted -y
+          $dll = Get-ChildItem -Recurse mpv-dev/extracted -Filter 'libmpv-2.dll' | Select-Object -First 1
+          if (-not $dll) { throw "libmpv-2.dll not found in $($asset.name)" }
+          cp $dll.FullName Chatterino2/
+
       - name: Package (windows)
         if: startsWith(matrix.os, 'windows')
         working-directory: build

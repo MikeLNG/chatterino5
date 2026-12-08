@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <QOpenGLWidget>
+#include <QString>
+
+struct mpv_handle;
+struct mpv_render_context;
+
+namespace chatterino::watch {
+
+/// A video surface backed by libmpv's OpenGL render API.
+class MpvWidget : public QOpenGLWidget
+{
+    Q_OBJECT
+
+public:
+    explicit MpvWidget(QWidget *parent = nullptr);
+    ~MpvWidget() override;
+
+    /// False if libmpv could not be loaded or initialized.
+    bool isAvailable() const;
+
+    /// Plays url. httpProxy ("http://user:pass@host:port") may be empty.
+    void play(const QString &url, const QString &httpProxy);
+    void stop();
+    void setVolume(int volume);
+    void setMuted(bool muted);
+
+Q_SIGNALS:
+    void playbackStarted();
+    /// Playback failed (bad URL, proxy cut off, decoding error, ...)
+    void playbackFailed(const QString &reason);
+    /// The stream reached its end (usually: the stream went offline)
+    void playbackEnded();
+    void bufferingChanged(bool buffering);
+    void clicked();
+    void doubleClicked();
+    void wheelVolume(int delta);
+
+protected:
+    void initializeGL() override;
+    void paintGL() override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    void handleEvents();
+    void requestRepaint();
+    void destroyRenderContext();
+    static void onWakeup(void *ctx);
+    static void onUpdate(void *ctx);
+
+    mpv_handle *mpv_ = nullptr;
+    mpv_render_context *render_ = nullptr;
+    bool stopping_ = false;
+};
+
+}  // namespace chatterino::watch
