@@ -19,15 +19,19 @@ normal chat only; no stream opens until you click Watch.
 | Ctrl+1       | 1 stream, chat below                                            |
 | Ctrl+Shift+1 | 1 stream, chat beside                                           |
 | Ctrl+2       | 2 streams side by side, chats below                             |
+| Ctrl+Shift+2 | 2 streams stacked, each with its chat beside it                 |
 | Ctrl+3       | 2 side by side with chats below, plus a wide row: stream + chat |
 | Ctrl+4       | 2×2, one per corner, chat below each                            |
 
 On an LG DualUp (2560×2880) each 2×2 corner is 1280×1440: a 1280×720 video
 with 720px of chat under it.
 
-- **Flip rows** (Ctrl+F): swap the top and bottom rows (3 and 4 streams).
-- **Flip side** (Ctrl+Shift+F): put the chat on the other side of the wide
-  stream (3 streams, and 1 stream with chat beside).
+- **Flip rows** (Ctrl+F): swap the top and bottom rows (2 stacked, 3 and 4
+  streams).
+- **Flip side** (Ctrl+Shift+F): put the chat on the other side of the video
+  (1 stream with chat beside, 2 stacked, and the wide row of 3 streams).
+- Wherever chat sits beside a video, the video takes at most 3/4 of the width
+  (on a DualUp: 1920px video, 640px chat).
 - Pane **⋯** menu: change channel/quality, swap with another pane, chat
   position, fit video to 16:9, reload.
 - All dividers can be dragged.

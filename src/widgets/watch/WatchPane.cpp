@@ -571,7 +571,10 @@ void WatchPane::fitVideo()
     }
     else
     {
+        // 16:9 for the height, but leave chat at least a quarter of the
+        // width (on a DualUp: 1920px video, 640px chat).
         int videoW = (h - HEADER_HEIGHT) * 16 / 9;
+        videoW = std::min(videoW, w * 3 / 4);
         videoW = std::clamp(videoW, 160, std::max(160, w - minChat));
         sizes = {videoW, w - videoW};
         if (this->placement_ == ChatPlacement::Left)

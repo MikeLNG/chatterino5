@@ -21,11 +21,12 @@ class QStringListModel;
 namespace chatterino::watch {
 
 enum class WatchLayout : int {
-    Single = 0,      // 1 stream, chat below
-    SingleSide = 1,  // 1 stream, chat beside
-    Dual = 2,        // 2 side by side, chats below
-    Triple = 3,      // 2 side by side + 1 wide row with chat beside
-    Quad = 4,        // 2x2, chat below each
+    Single = 0,       // 1 stream, chat below
+    SingleSide = 1,   // 1 stream, chat beside
+    Dual = 2,         // 2 side by side, chats below
+    Triple = 3,       // 2 side by side + 1 wide row with chat beside
+    Quad = 4,         // 2x2, chat below each
+    DualStacked = 5,  // 2 stacked, chat beside each
 };
 
 int paneCount(WatchLayout layout);

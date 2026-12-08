@@ -45,6 +45,7 @@ int paneCount(WatchLayout layout)
         case WatchLayout::SingleSide:
             return 1;
         case WatchLayout::Dual:
+        case WatchLayout::DualStacked:
             return 2;
         case WatchLayout::Triple:
             return 3;
@@ -64,6 +65,8 @@ QString layoutName(WatchLayout layout)
             return QStringLiteral("1 stream · chat beside");
         case WatchLayout::Dual:
             return QStringLiteral("2 side by side");
+        case WatchLayout::DualStacked:
+            return QStringLiteral("2 stacked · chat beside");
         case WatchLayout::Triple:
             return QStringLiteral("3 streams");
         case WatchLayout::Quad:
@@ -89,7 +92,7 @@ WatchRequest requestFromSession(const QJsonObject &session)
 {
     WatchRequest req;
     req.layout =
-        static_cast<WatchLayout>(std::clamp(session["layout"].toInt(0), 0, 4));
+        static_cast<WatchLayout>(std::clamp(session["layout"].toInt(0), 0, 5));
     for (const auto &v : session["panes"].toArray())
     {
         req.panes.append(PaneConfig::fromJson(v.toObject()));
@@ -180,7 +183,7 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
         this->layoutGroup_ = new QButtonGroup(this);
         for (auto l :
              {WatchLayout::Single, WatchLayout::SingleSide, WatchLayout::Dual,
-              WatchLayout::Triple, WatchLayout::Quad})
+              WatchLayout::DualStacked, WatchLayout::Triple, WatchLayout::Quad})
         {
             auto *radio = new QRadioButton(layoutName(l));
             this->layoutGroup_->addButton(radio, static_cast<int>(l));

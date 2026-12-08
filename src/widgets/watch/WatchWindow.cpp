@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 
 namespace chatterino::watch {
 
@@ -291,6 +292,17 @@ void WatchWindow::rebuildLayout()
             break;
         }
 
+        case WatchLayout::DualStacked: {
+            // Two rows, each a video with its chat beside it.
+            root = makeSplitter(Qt::Vertical);
+            for (int i : this->flipRows_ ? std::array{1, 0} : std::array{0, 1})
+            {
+                this->pane(i)->setChatPlacement(side);
+                root->addWidget(this->pane(i));
+            }
+            break;
+        }
+
         case WatchLayout::Triple: {
             root = makeSplitter(Qt::Vertical);
             auto *pair = makeSplitter(Qt::Horizontal);
@@ -455,7 +467,8 @@ void WatchWindow::replacePane(int index)
 void WatchWindow::flipRows()
 {
     if (this->layout_ != WatchLayout::Triple &&
-        this->layout_ != WatchLayout::Quad)
+        this->layout_ != WatchLayout::Quad &&
+        this->layout_ != WatchLayout::DualStacked)
     {
         return;
     }
@@ -467,7 +480,8 @@ void WatchWindow::flipRows()
 void WatchWindow::flipSide()
 {
     if (this->layout_ != WatchLayout::Triple &&
-        this->layout_ != WatchLayout::SingleSide)
+        this->layout_ != WatchLayout::SingleSide &&
+        this->layout_ != WatchLayout::DualStacked)
     {
         return;
     }
@@ -491,10 +505,13 @@ void WatchWindow::toggleFullscreen()
 void WatchWindow::updateToolbar()
 {
     this->layoutLabel_->setText(layoutName(this->layout_));
-    this->flipRowsButton_->setVisible(this->layout_ == WatchLayout::Triple ||
-                                      this->layout_ == WatchLayout::Quad);
-    this->flipSideButton_->setVisible(this->layout_ == WatchLayout::Triple ||
-                                      this->layout_ == WatchLayout::SingleSide);
+    const auto l = this->layout_;
+    this->flipRowsButton_->setVisible(l == WatchLayout::Triple ||
+                                      l == WatchLayout::Quad ||
+                                      l == WatchLayout::DualStacked);
+    this->flipSideButton_->setVisible(l == WatchLayout::Triple ||
+                                      l == WatchLayout::SingleSide ||
+                                      l == WatchLayout::DualStacked);
 }
 
 void WatchWindow::saveSession()
@@ -539,6 +556,7 @@ void WatchWindow::installShortcuts()
     add(QKeySequence("Ctrl+1"), openWith(WatchLayout::Single));
     add(QKeySequence("Ctrl+Shift+1"), openWith(WatchLayout::SingleSide));
     add(QKeySequence("Ctrl+2"), openWith(WatchLayout::Dual));
+    add(QKeySequence("Ctrl+Shift+2"), openWith(WatchLayout::DualStacked));
     add(QKeySequence("Ctrl+3"), openWith(WatchLayout::Triple));
     add(QKeySequence("Ctrl+4"), openWith(WatchLayout::Quad));
     add(QKeySequence("Ctrl+F"), [this] {
