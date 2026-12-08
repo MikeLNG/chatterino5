@@ -714,6 +714,8 @@ set(SOURCE_FILES
         widgets/Window.cpp
         widgets/Window.hpp
 
+        widgets/watch/ChannelSuggestions.cpp
+        widgets/watch/ChannelSuggestions.hpp
         widgets/watch/MpvLoader.cpp
         widgets/watch/MpvLoader.hpp
         widgets/watch/MpvWidget.cpp

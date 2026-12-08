@@ -5,10 +5,8 @@
 #include "widgets/watch/WatchDialog.hpp"
 
 #include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
-#include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
 #include "singletons/Settings.hpp"
+#include "widgets/watch/ChannelSuggestions.hpp"
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -17,16 +15,17 @@
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPointer>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSlider>
-#include <QStringListModel>
 #include <QVBoxLayout>
 
 namespace chatterino::watch {
@@ -144,7 +143,7 @@ WatchDialog::WatchDialog(const WatchRequest &prefill, QWidget *parent)
     {
         auto &row = this->rows_[i];
         auto config = prefill.panes.value(i);
-        row.channel->setText(config.channel);
+        row.channel->setEditText(config.channel);
         row.mute->setChecked(config.muted);
         row.volume->setValue(config.volume);
     }
@@ -162,8 +161,8 @@ WatchDialog::WatchDialog(int paneIndex, const PaneConfig &current,
 
     auto &row = this->rows_[0];
     row.label->setText(QStringLiteral("Pane %1").arg(paneIndex + 1));
-    row.channel->setText(current.channel);
-    row.channel->selectAll();
+    row.channel->setEditText(current.channel);
+    row.channel->lineEdit()->selectAll();
     row.quality->setCurrentText(current.quality);
     row.qualityTouched = true;
     row.mute->setChecked(current.muted);
@@ -201,7 +200,7 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
         root->addWidget(new QLabel("<b>Streams</b>"));
     }
 
-    this->completionModel_ = new QStringListModel(recentChannels(), this);
+    this->suggestions_ = new ChannelSuggestions(this);
 
     auto *grid = new QGridLayout;
     grid->setHorizontalSpacing(8);
@@ -213,13 +212,19 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
     {
         Row row;
         row.label = new QLabel(QStringLiteral("Pane %1").arg(i + 1));
-        row.channel = new QLineEdit;
-        row.channel->setPlaceholderText("channel name");
-        row.channel->setMinimumWidth(200);
-        auto *completer = new QCompleter(this->completionModel_, row.channel);
-        completer->setCaseSensitivity(Qt::CaseInsensitive);
-        completer->setFilterMode(Qt::MatchContains);
-        row.channel->setCompleter(completer);
+        // Pick from your tabs and follows, or type any channel.
+        row.channel = new QComboBox;
+        row.channel->setEditable(true);
+        row.channel->setInsertPolicy(QComboBox::NoInsert);
+        row.channel->setMaxVisibleItems(25);
+        row.channel->setMinimumWidth(220);
+        row.channel->lineEdit()->setPlaceholderText("channel name");
+        if (auto *completer = row.channel->completer())
+        {
+            completer->setCompletionMode(QCompleter::PopupCompletion);
+            completer->setFilterMode(Qt::MatchContains);
+            completer->setCaseSensitivity(Qt::CaseInsensitive);
+        }
 
         row.quality = new QComboBox;
         row.quality->addItems(qualityNames());
@@ -257,7 +262,12 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
                      &WatchDialog::reject);
     root->addWidget(buttons);
 
-    this->loadFollowedChannels();
+    QObject::connect(this->suggestions_, &ChannelSuggestions::updated, this,
+                     [this] {
+                         this->fillChannelDropdowns();
+                     });
+    this->suggestions_->load();
+    this->fillChannelDropdowns();
 }
 
 void WatchDialog::setLayoutChoice(WatchLayout layout)
@@ -326,43 +336,60 @@ void WatchDialog::applyDefaultQualities()
     }
 }
 
-void WatchDialog::loadFollowedChannels()
+QString WatchDialog::channelText(int row) const
 {
-    const auto account = getApp()->getAccounts()->twitch.getCurrent();
-    if (account->isAnon())
+    auto name = this->rows_[row].channel->currentText().trimmed().toLower();
+    // Accept pasted links like twitch.tv/name
+    if (name.contains('/'))
     {
-        return;
+        name = name.section('/', -1);
     }
+    return name;
+}
 
-    CancellationToken token(false);
-    this->followedToken_ = token;
-    QPointer self(this);
-    auto collected = std::make_shared<QStringList>();
+void WatchDialog::fillChannelDropdowns()
+{
+    static const QIcon liveIcon = [] {
+        QPixmap pm(12, 12);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setBrush(QColor(0xeb, 0x04, 0x00));
+        p.setPen(Qt::NoPen);
+        p.drawEllipse(1, 1, 10, 10);
+        return QIcon(pm);
+    }();
+    static const QIcon offlineIcon = [] {
+        QPixmap pm(12, 12);
+        pm.fill(Qt::transparent);
+        return QIcon(pm);
+    }();
 
-    getHelix()->getFollowedChannels(
-        account->getUserId(),
-        [self, collected](const auto &channels, const auto &state) {
-            for (const auto &channel : channels)
-            {
-                collected->append(channel.broadcasterLogin);
-            }
-            if (state.done && self != nullptr)
-            {
-                auto list = self->completionModel_->stringList();
-                for (const auto &name : *collected)
-                {
-                    if (!list.contains(name))
-                    {
-                        list.append(name);
-                    }
-                }
-                self->completionModel_->setStringList(list);
-            }
-        },
-        [](const QString & /*error*/) {
-            // Suggestions are a convenience; recent channels still work.
-        },
-        std::move(token));
+    const auto &tabs = this->suggestions_->tabs();
+    const auto &followed = this->suggestions_->followed();
+
+    for (auto &row : this->rows_)
+    {
+        // Rebuilding the list must not change what is typed in the box.
+        const auto text = row.channel->currentText();
+        QSignalBlocker block(row.channel);
+        row.channel->clear();
+
+        for (const auto &e : tabs)
+        {
+            row.channel->addItem(e.live ? liveIcon : offlineIcon, e.login);
+        }
+        if (!tabs.isEmpty() && !followed.isEmpty())
+        {
+            row.channel->insertSeparator(row.channel->count());
+        }
+        for (const auto &e : followed)
+        {
+            row.channel->addItem(e.live ? liveIcon : offlineIcon, e.login);
+        }
+
+        row.channel->setEditText(text);
+    }
 }
 
 void WatchDialog::accept()
@@ -370,7 +397,7 @@ void WatchDialog::accept()
     const int count = this->replaceMode_ ? 1 : paneCount(this->layout_);
     for (int i = 0; i < count; i++)
     {
-        if (this->rows_[i].channel->text().trimmed().isEmpty())
+        if (this->channelText(i).isEmpty())
         {
             QMessageBox::information(
                 this, "Watch",
@@ -393,7 +420,6 @@ void WatchDialog::accept()
     }
     rememberChannels(names);
 
-    this->followedToken_.cancel();
     QDialog::accept();
 }
 
@@ -406,7 +432,7 @@ WatchRequest WatchDialog::result() const
     {
         const auto &row = this->rows_[i];
         PaneConfig c;
-        auto name = row.channel->text().trimmed().toLower();
+        auto name = this->channelText(i);
         // Accept pasted links like twitch.tv/name
         if (name.contains('/'))
         {

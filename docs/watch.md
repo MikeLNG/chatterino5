@@ -22,6 +22,19 @@ normal chat only; no stream opens until you click Watch.
   **⋯ → Chat** menu: search, chatters, pop out, open in browser, moderation
   mode, reload emotes, clear, reconnect.
 
+## Picking channels
+
+Each pane's channel box is a dropdown you can also type into (typing
+filters it; any channel name works):
+
+1. Your main window's tabs that hold a single channel, in tab order.
+2. — separator —
+3. Channels you follow without such a tab (when logged in): live ones first
+   (most recently started on top), then by when they last streamed.
+
+A red dot marks live channels. "Last streamed" comes from Twitch's web
+(GQL) API; if that fails the offline follows are listed A–Z.
+
 ## Layouts
 
 | Shortcut     | Layout                                                          |

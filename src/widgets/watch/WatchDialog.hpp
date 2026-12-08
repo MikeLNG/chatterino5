@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include "util/CancellationToken.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
 #include <QDialog>
@@ -14,11 +13,11 @@ class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QLabel;
-class QLineEdit;
 class QSlider;
-class QStringListModel;
 
 namespace chatterino::watch {
+
+class ChannelSuggestions;
 
 enum class WatchLayout : int {
     Single = 0,       // 1 stream, chat below
@@ -69,7 +68,7 @@ public:
 private:
     struct Row {
         QLabel *label{};
-        QLineEdit *channel{};
+        QComboBox *channel{};
         QComboBox *quality{};
         bool qualityTouched = false;
         QCheckBox *mute{};
@@ -79,16 +78,16 @@ private:
     void build(bool withLayoutPicker, int rows);
     void setLayoutChoice(WatchLayout layout);
     void applyDefaultQualities();
-    void loadFollowedChannels();
+    void fillChannelDropdowns();
+    QString channelText(int row) const;
     void accept() override;
 
     bool replaceMode_ = false;
     WatchLayout layout_ = WatchLayout::Single;
     QButtonGroup *layoutGroup_{};
     QList<Row> rows_;
-    QStringListModel *completionModel_{};
+    ChannelSuggestions *suggestions_{};
     QLabel *hint_{};
-    CancellationToken followedToken_;
 };
 
 }  // namespace chatterino::watch
