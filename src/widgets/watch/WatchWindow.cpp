@@ -5,6 +5,7 @@
 #include "widgets/watch/WatchWindow.hpp"
 
 #include "singletons/Settings.hpp"
+#include "widgets/buttons/LabelButton.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
 #include <QCloseEvent>
@@ -53,57 +54,104 @@ QToolButton *toolButton(const QString &text, const QString &tooltip)
 WatchWindow::WatchWindow()
     : BaseWindow({BaseWindow::EnableCustomFrame, BaseWindow::DisableLayoutSave})
     , area_(new QWidget)
-    , layoutLabel_(new QLabel)
-    , flipRowsButton_(toolButton("⇅ Flip rows", "Swap top and bottom (Ctrl+F)"))
-    , flipSideButton_(toolButton("⇆ Flip side",
-                                 "Move chat to the other side (Ctrl+Shift+F)"))
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
     this->setWindowTitle("Chatterino - Watch");
 
-    auto *toolbar = new QWidget;
-    auto *tl = new QHBoxLayout(toolbar);
-    tl->setContentsMargins(6, 2, 6, 2);
-    auto *watchButton = toolButton("▶ Watch…", "Pick streams (Ctrl+N)");
-    auto *fullscreenButton = toolButton("⛶ Full screen", "Full screen (F11)");
-    tl->addWidget(watchButton);
-    tl->addSpacing(12);
-    tl->addWidget(this->layoutLabel_);
-    tl->addSpacing(12);
-    tl->addWidget(this->flipRowsButton_);
-    tl->addWidget(this->flipSideButton_);
-    tl->addStretch(1);
-    auto *hint = new QLabel(
-        "Click a video for its audio · double-click for full screen");
-    hint->setStyleSheet("color: gray;");
-    tl->addWidget(hint);
-    tl->addSpacing(12);
-    tl->addWidget(fullscreenButton);
-
-    auto *areaLayout = new QVBoxLayout(this->area_);
-    areaLayout->setContentsMargins(0, 0, 0, 0);
+    const QString hintText =
+        "Click a video for its audio · double-click for full screen";
 
     auto *layout = new QVBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(toolbar);
-    layout->addWidget(this->area_, 1);
-    this->getLayoutContainer()->setLayout(layout);
 
-    QObject::connect(watchButton, &QToolButton::clicked, this, [this] {
-        WatchWindow::openDialog(this);
-    });
-    QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
-        this->toggleFullscreen();
-    });
-    QObject::connect(this->flipRowsButton_, &QToolButton::clicked, this,
-                     [this] {
-                         this->flipRows();
-                     });
-    QObject::connect(this->flipSideButton_, &QToolButton::clicked, this,
-                     [this] {
+    if (this->hasCustomWindowFrame())
+    {
+        // Everything goes in the title bar. Each label is inserted left of
+        // the previous one, so they are added right-to-left.
+        auto addLabel = [this](const QString &text, const QString &tooltip,
+                               std::function<void()> onClick) {
+            auto *label = this->addTitleBarLabel(std::move(onClick));
+            label->setText(text);
+            label->setToolTip(tooltip);
+            return label;
+        };
+
+        addLabel("⛶ Full screen", "Full screen (F11)\n" + hintText, [this] {
+            this->toggleFullscreen();
+        });
+        this->flipSideControl_ =
+            addLabel("⇆ Flip side",
+                     "Move chat to the other side (Ctrl+Shift+F)", [this] {
                          this->flipSide();
                      });
+        this->flipRowsControl_ =
+            addLabel("⇅ Flip rows", "Swap top and bottom (Ctrl+F)", [this] {
+                this->flipRows();
+            });
+        auto *layoutLabel =
+            addLabel({}, "Change layout or streams (Ctrl+N)", [this] {
+                WatchWindow::openDialog(this);
+            });
+        this->setLayoutText_ = [layoutLabel](const QString &text) {
+            layoutLabel->setText(text);
+        };
+        addLabel("▶ Watch…", "Pick streams (Ctrl+N)\n" + hintText, [this] {
+            WatchWindow::openDialog(this);
+        });
+    }
+    else
+    {
+        auto *toolbar = new QWidget;
+        auto *tl = new QHBoxLayout(toolbar);
+        tl->setContentsMargins(6, 2, 6, 2);
+        auto *watchButton = toolButton("▶ Watch…", "Pick streams (Ctrl+N)");
+        auto *layoutLabel = new QLabel;
+        auto *flipRows =
+            toolButton("⇅ Flip rows", "Swap top and bottom (Ctrl+F)");
+        auto *flipSide = toolButton(
+            "⇆ Flip side", "Move chat to the other side (Ctrl+Shift+F)");
+        auto *fullscreenButton =
+            toolButton("⛶ Full screen", "Full screen (F11)");
+        auto *hint = new QLabel(hintText);
+        hint->setStyleSheet("color: gray;");
+
+        tl->addWidget(watchButton);
+        tl->addSpacing(12);
+        tl->addWidget(layoutLabel);
+        tl->addSpacing(12);
+        tl->addWidget(flipRows);
+        tl->addWidget(flipSide);
+        tl->addStretch(1);
+        tl->addWidget(hint);
+        tl->addSpacing(12);
+        tl->addWidget(fullscreenButton);
+        layout->addWidget(toolbar);
+
+        this->flipRowsControl_ = flipRows;
+        this->flipSideControl_ = flipSide;
+        this->setLayoutText_ = [layoutLabel](const QString &text) {
+            layoutLabel->setText(text);
+        };
+
+        QObject::connect(watchButton, &QToolButton::clicked, this, [this] {
+            WatchWindow::openDialog(this);
+        });
+        QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
+            this->toggleFullscreen();
+        });
+        QObject::connect(flipRows, &QToolButton::clicked, this, [this] {
+            this->flipRows();
+        });
+        QObject::connect(flipSide, &QToolButton::clicked, this, [this] {
+            this->flipSide();
+        });
+    }
+
+    auto *areaLayout = new QVBoxLayout(this->area_);
+    areaLayout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(this->area_, 1);
+    this->getLayoutContainer()->setLayout(layout);
 
     auto session = loadWatchSession();
     this->flipRows_ = session["flipRows"].toBool(false);
@@ -504,14 +552,23 @@ void WatchWindow::toggleFullscreen()
 
 void WatchWindow::updateToolbar()
 {
-    this->layoutLabel_->setText(layoutName(this->layout_));
     const auto l = this->layout_;
-    this->flipRowsButton_->setVisible(l == WatchLayout::Triple ||
-                                      l == WatchLayout::Quad ||
-                                      l == WatchLayout::DualStacked);
-    this->flipSideButton_->setVisible(l == WatchLayout::Triple ||
-                                      l == WatchLayout::SingleSide ||
-                                      l == WatchLayout::DualStacked);
+    if (this->setLayoutText_)
+    {
+        this->setLayoutText_(layoutName(l));
+    }
+    if (this->flipRowsControl_ != nullptr)
+    {
+        this->flipRowsControl_->setVisible(l == WatchLayout::Triple ||
+                                           l == WatchLayout::Quad ||
+                                           l == WatchLayout::DualStacked);
+    }
+    if (this->flipSideControl_ != nullptr)
+    {
+        this->flipSideControl_->setVisible(l == WatchLayout::Triple ||
+                                           l == WatchLayout::SingleSide ||
+                                           l == WatchLayout::DualStacked);
+    }
 }
 
 void WatchWindow::saveSession()

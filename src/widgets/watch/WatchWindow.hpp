@@ -10,6 +10,8 @@
 #include <QList>
 #include <QPointer>
 
+#include <functional>
+
 class QLabel;
 class QSplitter;
 class QToolButton;
@@ -64,9 +66,11 @@ private:
     QList<WatchPane *> panes_;
     QWidget *area_;
     QSplitter *root_ = nullptr;
-    QLabel *layoutLabel_;
-    QToolButton *flipRowsButton_;
-    QToolButton *flipSideButton_;
+    // Controls live in the title bar (Windows custom frame) or, without a
+    // custom frame, in a toolbar row.
+    std::function<void(const QString &)> setLayoutText_;
+    QWidget *flipRowsControl_ = nullptr;
+    QWidget *flipSideControl_ = nullptr;
 };
 
 }  // namespace chatterino::watch

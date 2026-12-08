@@ -12,6 +12,16 @@ Either opens the **Watch** dialog. Pick a layout, then a channel, quality,
 mute and volume for each pane, and click **Watch**. Chatterino starts with
 normal chat only; no stream opens until you click Watch.
 
+## The bars
+
+- The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
+  in the window's title bar.
+- Each stream's purple bar shows the channel, 🔴 uptime, viewers, category
+  and title (hover for the full title), then the playing quality and proxy.
+- The chat has no header of its own; its actions are in the pane's
+  **⋯ → Chat** menu: search, chatters, pop out, open in browser, moderation
+  mode, reload emotes, clear, reconnect.
+
 ## Layouts
 
 | Shortcut     | Layout                                                          |

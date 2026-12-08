@@ -88,6 +88,12 @@ public:
 
     void setInputReply(const MessagePtr &reply);
 
+    /// Shows or hides the header bar (used by the Watch window, which shows
+    /// the channel info in its own bar).
+    void setHeaderVisible(bool visible);
+    /// Reloads channel (BTTV/FFZ/7TV) and subscriber emotes.
+    void reloadEmotes();
+
     SplitDescriptor buildDescriptor() const;
 
     // This is called on window focus lost

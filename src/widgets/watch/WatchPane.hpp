@@ -6,9 +6,12 @@
 
 #include "widgets/watch/StreamResolver.hpp"
 
+#include <pajlada/signals/signalholder.hpp>
 #include <QJsonObject>
 #include <QString>
 #include <QWidget>
+
+#include <memory>
 
 class QLabel;
 class QSlider;
@@ -18,6 +21,7 @@ class QTimer;
 class QToolButton;
 
 namespace chatterino {
+class Channel;
 class Split;
 }  // namespace chatterino
 
@@ -69,6 +73,9 @@ public:
 
     void setActive(bool active);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 Q_SIGNALS:
     void activated(int index);
     void replaceRequested(int index);
@@ -87,6 +94,9 @@ private:
     void updateMuteButton();
     void showMoreMenu();
     void showQualityMenu();
+    void watchStreamStatus();
+    void updateStreamInfo();
+    void updateInfoElide();
 
     int index_;
     int paneCount_ = 1;
@@ -99,6 +109,7 @@ private:
     QWidget *videoColumn_;
     QWidget *header_;
     QToolButton *channelButton_;
+    QLabel *infoLabel_;
     QLabel *statusLabel_;
     QToolButton *qualityButton_;
     QToolButton *reloadButton_;
@@ -117,6 +128,11 @@ private:
     ResolvedStream resolved_;
     QString currentVariantName_;
     QTimer *retryTimer_;
+
+    // Live info (uptime, viewers, category, title) for the purple bar
+    std::shared_ptr<Channel> statusChannel_;
+    pajlada::Signals::SignalHolder statusSignals_;
+    QString infoText_;
 };
 
 }  // namespace chatterino::watch

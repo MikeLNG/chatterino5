@@ -6,14 +6,17 @@
 
 #include "Application.hpp"
 #include "common/Channel.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/watch/MpvLoader.hpp"
 #include "widgets/watch/MpvWidget.hpp"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QSlider>
 #include <QSplitter>
@@ -76,6 +79,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , videoColumn_(new QWidget)
     , header_(new QWidget(this->videoColumn_))
     , channelButton_(makeButton(this->header_, {}, "Change channel"))
+    , infoLabel_(new QLabel(this->header_))
     , statusLabel_(new QLabel(this->header_))
     , qualityButton_(makeButton(this->header_, {}, "Quality"))
     , reloadButton_(makeButton(this->header_, "⟳", "Reload stream"))
@@ -107,13 +111,20 @@ WatchPane::WatchPane(int index, QWidget *parent)
     hl->setContentsMargins(6, 0, 4, 0);
     hl->setSpacing(4);
     this->channelButton_->setStyleSheet("font-weight: bold;");
+    this->infoLabel_->setStyleSheet("color: #d8d8e0;");
+    this->infoLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
+    this->infoLabel_->setMinimumWidth(0);
+    this->infoLabel_->setSizePolicy(QSizePolicy::Ignored,
+                                    QSizePolicy::Preferred);
+    this->infoLabel_->installEventFilter(this);
     this->statusLabel_->setStyleSheet("color: #a0a0a8;");
     this->statusLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
     this->volumeSlider_->setRange(0, 100);
     this->volumeSlider_->setFixedWidth(80);
     this->volumeSlider_->setFocusPolicy(Qt::NoFocus);
     hl->addWidget(this->channelButton_);
-    hl->addWidget(this->statusLabel_, 1);
+    hl->addWidget(this->infoLabel_, 1);
+    hl->addWidget(this->statusLabel_);
     hl->addWidget(this->qualityButton_);
     hl->addWidget(this->reloadButton_);
     hl->addWidget(this->muteButton_);
@@ -137,6 +148,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
 
     this->splitter_->addWidget(this->videoColumn_);
     this->splitter_->addWidget(this->chat_);
+    // Channel info lives in the purple bar, so the chat needs no header.
+    this->chat_->setHeaderVisible(false);
     this->setChatPlacement(ChatPlacement::Below);
     this->setActive(false);
 
@@ -262,9 +275,89 @@ void WatchPane::setConfig(const PaneConfig &config)
             this->chat_->setChannel(
                 getApp()->getTwitch()->getOrAddChannel(this->config_.channel));
         }
+        this->watchStreamStatus();
     }
 
     this->startPlayback();
+}
+
+void WatchPane::watchStreamStatus()
+{
+    this->statusSignals_.clear();
+    this->statusChannel_ = this->chat_->getChannel();
+
+    if (auto *tc = dynamic_cast<TwitchChannel *>(this->statusChannel_.get()))
+    {
+        this->statusSignals_.managedConnect(tc->streamStatusChanged, [this] {
+            this->updateStreamInfo();
+        });
+    }
+    this->updateStreamInfo();
+}
+
+void WatchPane::updateStreamInfo()
+{
+    auto *tc = dynamic_cast<TwitchChannel *>(this->statusChannel_.get());
+    if (tc == nullptr)
+    {
+        this->infoText_.clear();
+        this->infoLabel_->setToolTip({});
+        this->updateInfoElide();
+        return;
+    }
+
+    QStringList parts;
+    QString tooltip;
+    {
+        auto status = tc->accessStreamStatus();
+        if (status->live)
+        {
+            parts << QStringLiteral("🔴 %1").arg(status->uptime);
+            parts << QStringLiteral("%1 viewers")
+                         .arg(QLocale().toString(status->viewerCount));
+        }
+        else
+        {
+            parts << QStringLiteral("offline");
+        }
+        if (!status->game.isEmpty())
+        {
+            parts << status->game;
+        }
+        if (!status->title.isEmpty())
+        {
+            parts << status->title;
+        }
+        tooltip = status->title;
+        if (!status->game.isEmpty())
+        {
+            tooltip += QStringLiteral("\n") + status->game;
+        }
+    }
+
+    this->infoText_ = parts.join(QStringLiteral(" · "));
+    this->infoLabel_->setToolTip(tooltip);
+    this->channelButton_->setToolTip(
+        tooltip.isEmpty() ? QStringLiteral("Change channel")
+                          : tooltip + QStringLiteral("\n\nClick to change "
+                                                     "channel"));
+    this->updateInfoElide();
+}
+
+void WatchPane::updateInfoElide()
+{
+    const auto width = this->infoLabel_->width();
+    this->infoLabel_->setText(this->infoLabel_->fontMetrics().elidedText(
+        this->infoText_, Qt::ElideRight, std::max(0, width)));
+}
+
+bool WatchPane::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == this->infoLabel_ && event->type() == QEvent::Resize)
+    {
+        this->updateInfoElide();
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void WatchPane::setQuality(const QString &quality)
@@ -498,6 +591,35 @@ void WatchPane::showMoreMenu()
                             });
         }
     }
+
+    auto *chatActions = menu.addMenu("Chat");
+    chatActions->addAction("Search…", this, [this] {
+        this->chat_->showSearch(true);
+    });
+    chatActions->addAction("Chatters", this, [this] {
+        this->chat_->openChatterList();
+    });
+    chatActions->addAction("Pop out chat", this, [this] {
+        this->chat_->popup();
+    });
+    chatActions->addAction("Open channel in browser", this, [this] {
+        this->chat_->openInBrowser();
+    });
+    chatActions->addSeparator();
+    auto *modMode = chatActions->addAction("Moderation mode", this, [this] {
+        this->chat_->setModerationMode(!this->chat_->getModerationMode());
+    });
+    modMode->setCheckable(true);
+    modMode->setChecked(this->chat_->getModerationMode());
+    chatActions->addAction("Reload emotes", this, [this] {
+        this->chat_->reloadEmotes();
+    });
+    chatActions->addAction("Clear messages", this, [this] {
+        this->chat_->clear();
+    });
+    chatActions->addAction("Reconnect", this, [this] {
+        this->chat_->reconnect();
+    });
 
     auto *chatMenu = menu.addMenu("Chat position");
     auto addPlacement = [&](const QString &name, ChatPlacement p) {

@@ -1125,6 +1125,17 @@ void Split::openModViewInBrowser()
     }
 }
 
+void Split::setHeaderVisible(bool visible)
+{
+    this->header_->setVisible(visible);
+}
+
+void Split::reloadEmotes()
+{
+    this->header_->reloadChannelEmotes();
+    this->header_->reloadSubscriberEmotes();
+}
+
 void Split::openInStreamlink()
 {
     this->openChannelInStreamlink(this->getChannel()->getName());
