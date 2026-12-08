@@ -69,12 +69,13 @@ with 720px of chat under it.
 
 ## Audio and controls
 
-- Click a video to give it the audio; the other panes are muted (can be
-  turned off in settings).
-- Mouse wheel over a video: volume. Double-click: full screen (F11).
-- Ctrl+R reloads the active pane, Ctrl+M mutes it, Ctrl+N opens the dialog.
-- ⏸ in the purple bar pauses the video; the chat keeps scrolling. ▶ jumps
-  back to live (it doesn't resume where you paused).
+- Click a video to pause it (a big ▶ shows); click again to play. Playing
+  jumps back to live (it doesn't resume where you paused). The chat keeps
+  scrolling while paused. ⏸ in the purple bar does the same.
+- Double-click: full screen (F11). Sound only changes with the mute button,
+  the volume slider or the mouse wheel over a video.
+- Ctrl+R reloads the last clicked pane, Ctrl+M mutes it, Ctrl+N opens the
+  dialog.
 
 ## Colours (user colour groups)
 
@@ -104,8 +105,16 @@ chat, like Xtra5s's "Chat colors".
 **Special messages tab**: colours (and on/off) for subs, announcements, watch
 streaks, first-time chatters, channel point rewards and mentions of you, plus
 **cheers** (with a minimum number of bits) and **bot messages** (a built-in
-list of common bots, editable, with a reset). Cheers win over other colours;
-your own user highlights and groups win over the bot colour.
+list of common bots, editable, with a reset).
+
+Which colour wins: cheers first, then your groups and your own user
+highlights, then everything else (badges such as Moderator, mentions, subs,
+first-time chatters, …), and bots last. Only the colour is decided this way:
+a mention still flashes the taskbar or plays its sound.
+
+A **preview** at the bottom of the panel shows the selected group or user's
+colour between two normal messages, on your chat background with your chat
+font, and follows the colour picker as you drag.
 
 ## Proxies
 

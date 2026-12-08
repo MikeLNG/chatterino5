@@ -242,10 +242,6 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
         SettingWidget::checkbox("Start near the live edge (lower latency)",
                                 s.watchLowLatency)
             ->addTo(layout);
-        SettingWidget::checkbox(
-            "Clicking a video gives it the audio and mutes the others",
-            s.watchAudioFollowsClick)
-            ->addTo(layout);
         SettingWidget::checkbox("Use custom playlist proxies",
                                 s.watchUseCustomProxies)
             ->addTo(layout);

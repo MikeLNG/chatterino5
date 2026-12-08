@@ -132,6 +132,9 @@ private:
     ResolvedStream resolved_;
     QString currentVariantName_;
     QTimer *retryTimer_;
+    /// Delays a single click (pause) so a double-click (full screen) wins
+    QTimer *clickTimer_;
+    QLabel *pausedOverlay_;
 
     // Live info (uptime, viewers, category, title) for the purple bar
     std::shared_ptr<Channel> statusChannel_;

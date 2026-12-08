@@ -14,6 +14,7 @@
 #include "widgets/watch/MpvWidget.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 
+#include <QApplication>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -94,6 +95,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , chat_(new Split(static_cast<QWidget *>(nullptr)))
     , resolver_(new StreamResolver(this))
     , retryTimer_(new QTimer(this))
+    , clickTimer_(new QTimer(this))
+    , pausedOverlay_(new QLabel("▶", this->video_))
 {
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -185,12 +188,29 @@ WatchPane::WatchPane(int index, QWidget *parent)
         this->showMoreMenu();
     });
 
+    // Click: pause / play. Double-click: full screen (and no pause).
+    this->clickTimer_->setSingleShot(true);
+    this->clickTimer_->setInterval(QApplication::doubleClickInterval());
+    QObject::connect(this->clickTimer_, &QTimer::timeout, this, [this] {
+        this->setPaused(!this->paused_);
+    });
     QObject::connect(this->video_, &MpvWidget::clicked, this, [this] {
         Q_EMIT this->activated(this->index_);
+        this->clickTimer_->start();
     });
     QObject::connect(this->video_, &MpvWidget::doubleClicked, this, [this] {
+        this->clickTimer_->stop();
         Q_EMIT this->fullscreenRequested();
     });
+
+    this->pausedOverlay_->setAlignment(Qt::AlignCenter);
+    this->pausedOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    this->pausedOverlay_->setStyleSheet(
+        "QLabel { color: white; background: rgba(0, 0, 0, 140); "
+        "border-radius: 40px; font-size: 44px; padding-left: 8px; }");
+    this->pausedOverlay_->setFixedSize(80, 80);
+    this->pausedOverlay_->hide();
+    this->video_->installEventFilter(this);
     QObject::connect(
         this->video_, &MpvWidget::wheelVolume, this, [this](int delta) {
             this->volumeSlider_->setValue(this->config_.volume + delta);
@@ -375,6 +395,12 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
     {
         this->updateInfoElide();
     }
+    if (watched == this->video_ && event->type() == QEvent::Resize)
+    {
+        this->pausedOverlay_->move(
+            (this->video_->width() - this->pausedOverlay_->width()) / 2,
+            (this->video_->height() - this->pausedOverlay_->height()) / 2);
+    }
     return QWidget::eventFilter(watched, event);
 }
 
@@ -439,6 +465,12 @@ void WatchPane::setPaused(bool paused)
     this->pauseButton_->setToolTip(paused ? "Play (jumps back to live)"
                                           : "Pause");
 
+    this->pausedOverlay_->move(
+        (this->video_->width() - this->pausedOverlay_->width()) / 2,
+        (this->video_->height() - this->pausedOverlay_->height()) / 2);
+    this->pausedOverlay_->setVisible(paused);
+    this->pausedOverlay_->raise();
+
     if (paused)
     {
         this->retryTimer_->stop();
@@ -486,6 +518,7 @@ void WatchPane::startPlayback()
     if (this->paused_)
     {
         this->paused_ = false;
+        this->pausedOverlay_->hide();
         this->pauseButton_->setText("⏸");
         this->pauseButton_->setToolTip("Pause");
         this->video_->setPaused(false);

@@ -19,6 +19,8 @@ class QTreeWidgetItem;
 
 namespace chatterino {
 
+class ColourPreview;
+
 /// "Colours": highlight groups (folders with a shared colour), ungrouped
 /// users and the special message colours, like Xtra5s's "Chat colors".
 class ColourGroupsPanel : public QDialog
@@ -57,6 +59,7 @@ private:
 
     QLineEdit *filter_;
     QTreeWidget *tree_;
+    ColourPreview *preview_;
     QSet<QString> collapsed_;
     pajlada::Signals::SignalHolder signals_;
 };

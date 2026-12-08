@@ -656,7 +656,6 @@ public:
                                            "h265,h264"};
     QStringSetting watchHwdec = {"/watch/hwdec", "auto-safe"};
     BoolSetting watchLowLatency = {"/watch/lowLatency", true};
-    BoolSetting watchAudioFollowsClick = {"/watch/audioFollowsClick", true};
     QStringSetting watchLibmpvPath = {"/watch/libmpvPath", ""};
     /// Quality last chosen for a single stream (multi-stream starts at 720p)
     QStringSetting watchSingleQuality = {"/watch/singleQuality", "Source"};

@@ -60,7 +60,7 @@ WatchWindow::WatchWindow()
     this->setWindowTitle("Chatterino - Watch");
 
     const QString hintText =
-        "Click a video for its audio · double-click for full screen";
+        "Click a video to pause / play · double-click for full screen";
 
     auto *layout = new QVBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
@@ -474,16 +474,12 @@ void WatchWindow::setActivePane(int index)
         return;
     }
 
+    // The active pane is the one Ctrl+R / Ctrl+M act on. Sound is only
+    // changed with the volume controls.
     this->activePane_ = index;
-    const bool follow = getSettings()->watchAudioFollowsClick && count > 1;
     for (int i = 0; i < count; i++)
     {
-        auto *p = this->panes_[i];
-        p->setActive(i == index);
-        if (follow)
-        {
-            p->setMuted(i != index);
-        }
+        this->panes_[i]->setActive(i == index);
     }
     this->saveSession();
 }

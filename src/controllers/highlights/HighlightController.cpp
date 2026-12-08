@@ -42,23 +42,15 @@ bool rebuildSharedHighlights(Settings &settings,
         checks.emplace_back(std::move(*cheer));
     }
 
-    // Colour groups sit where the user highlights start.
-    bool groupsAdded = false;
+    // Your colours are master: groups, then your user highlights, come
+    // before every other highlight (badges, mentions, subs, ...). Each field
+    // is merged separately, so e.g. a mention still flashes the taskbar.
+    colourGroups.buildGroupChecks(checks);
 
-    for (const auto &highlight : *highlights)
-    {
-        if (!groupsAdded &&
-            std::holds_alternative<highlights::UserHighlight>(highlight))
+    auto addCheck = [&](const highlights::AnyHighlight &highlight) {
+        if (!highlights::isEnabled(highlight))
         {
-            colourGroups.buildGroupChecks(checks);
-            groupsAdded = true;
-        }
-
-        auto enabled = highlights::isEnabled(highlight);
-
-        if (!enabled)
-        {
-            continue;
+            return;
         }
 
         isSubscribedThreadHighlightEnabled |=
@@ -75,11 +67,21 @@ bool rebuildSharedHighlights(Settings &settings,
                 }
             },
             highlight);
-    }
+    };
 
-    if (!groupsAdded)
+    for (const auto &highlight : *highlights)
     {
-        colourGroups.buildGroupChecks(checks);
+        if (std::holds_alternative<highlights::UserHighlight>(highlight))
+        {
+            addCheck(highlight);
+        }
+    }
+    for (const auto &highlight : *highlights)
+    {
+        if (!std::holds_alternative<highlights::UserHighlight>(highlight))
+        {
+            addCheck(highlight);
+        }
     }
 
     // Your own user highlights take priority over the bot colour.

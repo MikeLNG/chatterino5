@@ -4,10 +4,12 @@
 
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
 
+#include "Application.hpp"
 #include "controllers/highlights/ColourGroups.hpp"
 #include "controllers/highlights/types/AnyHighlight.hpp"
 #include "controllers/highlights/types/Common.hpp"
 #include "controllers/highlights/types/UserHighlight.hpp"
+#include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "widgets/dialogs/ColorPickerDialog.hpp"
@@ -129,6 +131,108 @@ void setBuiltInEnabled(highlights::AnyHighlight &h, bool enabled)
         },
         h);
 }
+
+}  // namespace
+
+/// Xtra-style preview: a normal message, the highlighted one and another
+/// normal one, on the chat background with the chat font.
+class ColourPreview : public QWidget
+{
+public:
+    ColourPreview()
+    {
+        this->setMinimumHeight(84);
+        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+
+    void setSample(const QString &name, const QColor &colour)
+    {
+        this->name_ = name;
+        this->colour_ = colour;
+        this->update();
+    }
+
+    void setColour(const QColor &colour)
+    {
+        this->colour_ = colour;
+        this->update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent * /*event*/) override
+    {
+        QPainter p(this);
+        const auto *theme = getTheme();
+        const auto regular = theme->messages.backgrounds.regular;
+        const auto alternate = getSettings()->alternateMessages
+                                   ? theme->messages.backgrounds.alternate
+                                   : regular;
+
+        QFont font = this->font();
+        if (auto *app = tryGetApp();
+            app != nullptr && app->getFonts() != nullptr)
+        {
+            font = app->getFonts()->getFont(FontStyle::ChatMedium, 1.0);
+        }
+        QFont nameFont = font;
+        nameFont.setBold(getSettings()->boldUsernames);
+
+        struct Row {
+            QString name;
+            QColor nameColour;
+            QString text;
+            QColor background;
+        };
+        const QString name = this->name_.isEmpty() ? "someone" : this->name_;
+        const Row rows[] = {
+            {"viewer", QColor("#5f9ea0"), "a normal message above", regular},
+            {name, QColor("#b28bff"), "this is what it looks like in chat",
+             blend(alternate, this->colour_)},
+            {"another_viewer", QColor("#ff7f50"), "and a normal one below",
+             regular},
+        };
+
+        const int rowHeight = this->height() / 3;
+        for (int i = 0; i < 3; i++)
+        {
+            const QRect r(0, i * rowHeight, this->width(),
+                          i == 2 ? this->height() - 2 * rowHeight : rowHeight);
+            p.fillRect(r, rows[i].background);
+            const auto textRect = r.adjusted(8, 0, -8, 0);
+            p.setFont(nameFont);
+            p.setPen(rows[i].nameColour);
+            const QString label = rows[i].name + ":";
+            p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, label);
+            const int nameWidth =
+                QFontMetrics(nameFont).horizontalAdvance(label + " ");
+            p.setFont(font);
+            p.setPen(theme->messages.textColors.regular);
+            p.drawText(textRect.adjusted(nameWidth, 0, 0, 0),
+                       Qt::AlignVCenter | Qt::AlignLeft, rows[i].text);
+        }
+    }
+
+private:
+    static QColor blend(const QColor &base, const QColor &apply)
+    {
+        if (!apply.isValid())
+        {
+            return base;
+        }
+        // Same blend as the chat (MessageLayout).
+        const qreal a = apply.alphaF();
+        QColor out;
+        out.setRgbF(base.redF() * (1 - a) + apply.redF() * a,
+                    base.greenF() * (1 - a) + apply.greenF() * a,
+                    base.blueF() * (1 - a) + apply.blueF() * a);
+        return out;
+    }
+
+    QString name_;
+    QColor colour_;
+};
+
+namespace {
 
 /// Asks for a user: their name and where to put them.
 class AddUserDialog : public QDialog
@@ -305,6 +409,7 @@ ColourGroupsPanel::ColourGroupsPanel(QWidget *parent)
     : QDialog(parent, Qt::Tool)
     , filter_(new QLineEdit)
     , tree_(new QTreeWidget)
+    , preview_(new ColourPreview)
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
     this->setWindowTitle("Colours");
@@ -315,6 +420,10 @@ ColourGroupsPanel::ColourGroupsPanel(QWidget *parent)
     tabs->addTab(this->buildUsersTab(), "Users");
     tabs->addTab(this->buildSpecialTab(), "Special messages");
     layout->addWidget(tabs);
+    auto *previewLabel = new QLabel("Preview");
+    previewLabel->setStyleSheet("color: gray;");
+    layout->addWidget(previewLabel);
+    layout->addWidget(this->preview_);
 
     QObject::connect(&ColourGroups::instance(), &ColourGroups::changed, this,
                      [this] {
@@ -351,6 +460,41 @@ QWidget *ColourGroupsPanel::buildUsersTab()
     this->tree_->setIconSize({18, 18});
     layout->addWidget(this->tree_, 1);
 
+    QObject::connect(
+        this->tree_, &QTreeWidget::currentItemChanged, this,
+        [this](QTreeWidgetItem *item) {
+            if (item == nullptr)
+            {
+                return;
+            }
+            auto &groups = ColourGroups::instance();
+            const auto kind = item->data(0, KIND_ROLE).toInt();
+            const auto key = item->data(0, KEY_ROLE).toString();
+            if (kind == GroupItem)
+            {
+                if (const auto *g = groups.group(key))
+                {
+                    const auto name =
+                        g->members.isEmpty() ? g->name : g->members.first();
+                    this->preview_->setSample(name, *g->color);
+                }
+            }
+            else if (kind == MemberItem)
+            {
+                if (const auto *g =
+                        groups.group(item->data(0, GROUP_ROLE).toString()))
+                {
+                    this->preview_->setSample(key, *g->color);
+                }
+            }
+            else if (kind == UngroupedItem)
+            {
+                if (auto u = groups.ungroupedUser(key))
+                {
+                    this->preview_->setSample(key, *u->color);
+                }
+            }
+        });
     QObject::connect(this->tree_, &QTreeWidget::itemClicked, this,
                      [this](QTreeWidgetItem *item, int column) {
                          this->onItemClicked(item, column);
@@ -468,14 +612,17 @@ QWidget *ColourGroupsPanel::buildSpecialTab()
                 auto ptr = highlights::getBackgroundColor(
                     getSettings()->sharedHighlights.raw()[i]);
                 const QColor old = *ptr;
+                this->preview_->setSample(label, old);
                 pickColour(
                     this, old, label,
-                    [ptr](const QColor &c) {
+                    [this, ptr](const QColor &c) {
+                        this->preview_->setColour(c);
                         *ptr = c;
                         ColourGroups::repaintChats();
                     },
-                    [ptr, old, id, button](std::optional<QColor> c) {
+                    [this, ptr, old, id, button](std::optional<QColor> c) {
                         *ptr = old;
+                        this->preview_->setColour(c.value_or(old));
                         if (c)
                         {
                             updateBuiltIn(builtInIndex(id), [&](auto &h) {
@@ -518,14 +665,17 @@ QWidget *ColourGroupsPanel::buildSpecialTab()
         QObject::connect(button, &QToolButton::clicked, this, [this, button] {
             auto ptr = ColourGroups::instance().cheerColor();
             const QColor old = *ptr;
+            this->preview_->setSample("Cheers", old);
             pickColour(
                 this, old, "Cheers",
-                [ptr](const QColor &c) {
+                [this, ptr](const QColor &c) {
+                    this->preview_->setColour(c);
                     *ptr = c;
                     ColourGroups::repaintChats();
                 },
-                [ptr, old, button](std::optional<QColor> c) {
+                [this, ptr, old, button](std::optional<QColor> c) {
                     *ptr = old;
+                    this->preview_->setColour(c.value_or(old));
                     if (c)
                     {
                         getSettings()->cheerHighlightColor =
@@ -554,14 +704,17 @@ QWidget *ColourGroupsPanel::buildSpecialTab()
         QObject::connect(button, &QToolButton::clicked, this, [this, button] {
             auto ptr = ColourGroups::instance().botColor();
             const QColor old = *ptr;
+            this->preview_->setSample("Bot messages", old);
             pickColour(
                 this, old, "Bot messages",
-                [ptr](const QColor &c) {
+                [this, ptr](const QColor &c) {
+                    this->preview_->setColour(c);
                     *ptr = c;
                     ColourGroups::repaintChats();
                 },
-                [ptr, old, button](std::optional<QColor> c) {
+                [this, ptr, old, button](std::optional<QColor> c) {
                     *ptr = old;
+                    this->preview_->setColour(c.value_or(old));
                     if (c)
                     {
                         getSettings()->botHighlightColor =
@@ -776,13 +929,15 @@ void ColourGroupsPanel::changeColour(QTreeWidgetItem *item)
         const QColor old = *ptr;
         pickColour(
             this, old, g->name + " colour",
-            [ptr](const QColor &c) {
+            [this, ptr](const QColor &c) {
+                this->preview_->setColour(c);
                 // Recolours every member's messages while picking.
                 *ptr = c;
                 ColourGroups::repaintChats();
             },
-            [ptr, old, key](std::optional<QColor> c) {
+            [this, ptr, old, key](std::optional<QColor> c) {
                 *ptr = old;
+                this->preview_->setColour(c.value_or(old));
                 if (c)
                 {
                     ColourGroups::instance().setGroupColor(key, *c);
@@ -796,8 +951,12 @@ void ColourGroupsPanel::changeColour(QTreeWidgetItem *item)
         const auto *g = groups.group(item->data(0, GROUP_ROLE).toString());
         const QColor initial = g != nullptr ? *g->color : QColor();
         pickColour(
-            this, initial, key + " colour", {},
-            [this, key](std::optional<QColor> c) {
+            this, initial, key + " colour",
+            [this](const QColor &c) {
+                this->preview_->setColour(c);
+            },
+            [this, key, initial](std::optional<QColor> c) {
+                this->preview_->setColour(c.value_or(initial));
                 if (!c)
                 {
                     return;
@@ -823,12 +982,14 @@ void ColourGroupsPanel::changeColour(QTreeWidgetItem *item)
         const QColor old = *ptr;
         pickColour(
             this, old, key + " colour",
-            [ptr](const QColor &c) {
+            [this, ptr](const QColor &c) {
+                this->preview_->setColour(c);
                 *ptr = c;
                 ColourGroups::repaintChats();
             },
-            [ptr, old, key](std::optional<QColor> c) {
+            [this, ptr, old, key](std::optional<QColor> c) {
                 *ptr = old;
+                this->preview_->setColour(c.value_or(old));
                 if (c)
                 {
                     ColourGroups::instance().setUngrouped(key, *c);
