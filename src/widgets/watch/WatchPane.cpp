@@ -93,6 +93,11 @@ WatchPane::WatchPane(int index, QWidget *parent)
     outer->setContentsMargins(0, 0, 0, 0);
     outer->addWidget(this->splitter_);
     this->splitter_->setChildrenCollapsible(false);
+    QObject::connect(this->splitter_, &QSplitter::splitterMoved, this, [this] {
+        const auto sizes = this->splitter_->sizes();
+        const auto i = this->splitter_->indexOf(this->chat_);
+        this->chatCollapsed_ = i >= 0 && i < sizes.size() && sizes[i] == 0;
+    });
     this->splitter_->setHandleWidth(4);
 
     // Header
@@ -507,7 +512,8 @@ void WatchPane::showMoreMenu()
     addPlacement("Right of video", ChatPlacement::Right);
     addPlacement("Left of video", ChatPlacement::Left);
 
-    menu.addAction("Fit video to 16:9", this, [this] {
+    menu.addAction("Fit video to 16:9 (shows chat again)", this, [this] {
+        this->chatCollapsed_ = false;
         this->fitVideo();
     });
     menu.addAction("Reload", this, [this] {
@@ -545,6 +551,13 @@ void WatchPane::setChatPlacement(ChatPlacement placement)
     this->splitter_->setStretchFactor(
         this->splitter_->indexOf(this->videoColumn_), 0);
     this->splitter_->setStretchFactor(this->splitter_->indexOf(this->chat_), 1);
+
+    // The chat can be dragged all the way to the edge (hidden); the video
+    // cannot. Indexes change with the order, so set this every time.
+    this->splitter_->setCollapsible(
+        this->splitter_->indexOf(this->videoColumn_), false);
+    this->splitter_->setCollapsible(this->splitter_->indexOf(this->chat_),
+                                    true);
 }
 
 ChatPlacement WatchPane::chatPlacement() const
@@ -563,7 +576,17 @@ void WatchPane::fitVideo()
 
     const int minChat = 160;
     QList<int> sizes;
-    if (this->placement_ == ChatPlacement::Below)
+    if (this->chatCollapsed_)
+    {
+        // Keep the chat hidden if it was dragged away.
+        const int total = this->placement_ == ChatPlacement::Below ? h : w;
+        sizes = {total, 0};
+        if (this->placement_ == ChatPlacement::Left)
+        {
+            std::swap(sizes[0], sizes[1]);
+        }
+    }
+    else if (this->placement_ == ChatPlacement::Below)
     {
         int videoH = w * 9 / 16 + HEADER_HEIGHT;
         videoH = std::clamp(videoH, 90, std::max(90, h - minChat));

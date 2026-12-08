@@ -93,6 +93,7 @@ private:
     PaneConfig config_;
     ChatPlacement placement_ = ChatPlacement::Below;
     bool active_ = false;
+    bool chatCollapsed_ = false;
 
     QSplitter *splitter_;
     QWidget *videoColumn_;

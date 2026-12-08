@@ -58,6 +58,7 @@ private:
     mpv_handle *mpv_ = nullptr;
     mpv_render_context *render_ = nullptr;
     bool stopping_ = false;
+    bool hadRenderContext_ = false;
 };
 
 }  // namespace chatterino::watch

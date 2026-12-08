@@ -34,7 +34,8 @@ with 720px of chat under it.
   (on a DualUp: 1920px video, 640px chat).
 - Pane **⋯** menu: change channel/quality, swap with another pane, chat
   position, fit video to 16:9, reload.
-- All dividers can be dragged.
+- All dividers can be dragged. Drag a video/chat divider all the way to the
+  edge to hide that chat; drag it back, or use ⋯ → Fit video, to show it.
 
 ## Quality
 

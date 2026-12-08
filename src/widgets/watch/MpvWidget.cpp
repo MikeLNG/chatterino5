@@ -194,6 +194,16 @@ void MpvWidget::initializeGL()
     }
     api->renderContextSetUpdateCallback(this->render_, &MpvWidget::onUpdate,
                                         this);
+
+    if (this->hadRenderContext_)
+    {
+        // libmpv disables video when its render context is freed (which
+        // happens when Qt recreates our GL context, e.g. after the Watch
+        // layout changes). Turn video back on for the stream that is
+        // still playing.
+        api->setPropertyString(this->mpv_, "vid", "auto");
+    }
+    this->hadRenderContext_ = true;
 }
 
 void MpvWidget::paintGL()
