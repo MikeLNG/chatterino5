@@ -12,8 +12,10 @@
 #include "util/ImageUploader.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
+#include "widgets/watch/LayoutPicker.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 
+#include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -224,6 +226,29 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
         }
 
         layout.addLayout(form);
+        {
+            // What a click in the Following tab opens.
+            auto *combo = new QComboBox;
+            for (auto l : watch::allLayouts())
+            {
+                combo->addItem(
+                    QIcon(watch::layoutIcon(l, {20, 20}, true,
+                                            combo->devicePixelRatioF())),
+                    watch::layoutName(l), static_cast<int>(l));
+            }
+            combo->setCurrentIndex(
+                std::max(0, combo->findData(s.watchDefaultLayout.getValue())));
+            combo->setToolTip(
+                "Clicking a stream in the Following tab opens a new Watch "
+                "window in this layout. With 2 or more streams it asks which "
+                "position; the others open empty with a + to add a stream.");
+            QObject::connect(combo, &QComboBox::currentIndexChanged, combo,
+                             [combo](int /*index*/) {
+                                 getSettings()->watchDefaultLayout =
+                                     combo->currentData().toInt();
+                             });
+            form->addRow("Default layout", combo);
+        }
         SettingWidget::lineEdit("libmpv path", s.watchLibmpvPath,
                                 "leave empty to search next to chatterino")
             ->addTo(layout, form);

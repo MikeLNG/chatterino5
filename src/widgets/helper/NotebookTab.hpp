@@ -39,6 +39,11 @@ public:
 
     QWidget *page{};
 
+    /// A permanent tab (the Following tab) can't be closed, renamed, moved
+    /// or popped out, and is always shown.
+    void setPermanent(bool permanent);
+    bool isPermanent() const;
+
     void setCustomTitle(const QString &title);
     void resetCustomTitle();
     bool hasCustomTitle() const;
@@ -126,6 +131,8 @@ protected:
 
 private:
     void showRenameDialog();
+    /// User tab management allowed and the tab isn't permanent.
+    bool canManage() const;
 
     bool hasXButton() const;
     bool shouldDrawXButton() const;
@@ -157,6 +164,7 @@ private:
     bool selected_{};
     bool mouseOver_{};
     bool mouseDown_{};
+    bool permanent_{};
     bool mouseOverX_{};
     bool mouseDownX_{};
     bool isInLastRow_{};

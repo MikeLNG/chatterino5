@@ -92,6 +92,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , stack_(new QStackedWidget(this->videoColumn_))
     , video_(new MpvWidget)
     , message_(new QLabel)
+    , emptyPage_(new QWidget)
     , chat_(new Split(static_cast<QWidget *>(nullptr)))
     , resolver_(new StreamResolver(this))
     , retryTimer_(new QTimer(this))
@@ -144,6 +145,32 @@ WatchPane::WatchPane(int index, QWidget *parent)
         "background: black; color: #c8c8d0; padding: 12px;");
     this->stack_->addWidget(this->video_);
     this->stack_->addWidget(this->message_);
+
+    // Empty pane: a big + to add a stream
+    {
+        auto *el = new QVBoxLayout(this->emptyPage_);
+        el->setAlignment(Qt::AlignCenter);
+        el->setSpacing(10);
+        auto *add = new QToolButton;
+        add->setText("+");
+        add->setToolTip("Add a stream: your live follows, or type any channel");
+        add->setCursor(Qt::PointingHandCursor);
+        add->setFixedSize(120, 120);
+        add->setStyleSheet(
+            "QToolButton { color: #bf94ff; font-size: 64px; "
+            "background: #1f1f23; border: 2px dashed #9146ff; "
+            "border-radius: 60px; }"
+            "QToolButton:hover { background: #2c2240; color: white; }");
+        auto *label = new QLabel("Add a stream");
+        label->setStyleSheet("color: #adadb8;");
+        label->setAlignment(Qt::AlignCenter);
+        el->addWidget(add, 0, Qt::AlignHCenter);
+        el->addWidget(label, 0, Qt::AlignHCenter);
+        QObject::connect(add, &QToolButton::clicked, this, [this] {
+            Q_EMIT this->addRequested(this->index_);
+        });
+    }
+    this->stack_->addWidget(this->emptyPage_);
     this->stack_->setStyleSheet("background: black;");
 
     auto *vl = new QVBoxLayout(this->videoColumn_);
@@ -531,8 +558,7 @@ void WatchPane::startPlayback()
     if (this->config_.channel.isEmpty())
     {
         this->video_->stop();
-        this->showMessage("No channel.\nClick the channel name above to pick "
-                          "one.");
+        this->stack_->setCurrentWidget(this->emptyPage_);
         this->updateHeader();
         return;
     }

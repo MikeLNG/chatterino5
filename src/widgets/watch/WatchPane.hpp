@@ -79,6 +79,8 @@ protected:
 Q_SIGNALS:
     void activated(int index);
     void replaceRequested(int index);
+    /// The + on an empty pane.
+    void addRequested(int index);
     void swapRequested(int from, int to);
     void fullscreenRequested();
     void configChanged();
@@ -123,6 +125,7 @@ private:
     QStackedWidget *stack_;
     MpvWidget *video_;
     QLabel *message_;
+    QWidget *emptyPage_;
     Split *chat_;
 
     StreamResolver *resolver_;

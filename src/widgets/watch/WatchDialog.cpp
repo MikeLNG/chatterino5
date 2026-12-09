@@ -191,6 +191,10 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
         layoutRow->addStretch(1);
         root->addLayout(layoutRow);
 
+        this->makeDefault_ = new QCheckBox(
+            "Make this layout my default (for clicks in the Following tab)");
+        root->addWidget(this->makeDefault_);
+
         QObject::connect(
             this->layoutGroup_, &QButtonGroup::idClicked, this, [this](int id) {
                 this->setLayoutChoice(static_cast<WatchLayout>(id));
@@ -394,17 +398,24 @@ void WatchDialog::fillChannelDropdowns()
 
 void WatchDialog::accept()
 {
+    // Empty panes open with a + to pick a stream later, but at least one
+    // needs a channel.
     const int count = this->replaceMode_ ? 1 : paneCount(this->layout_);
+    bool any = false;
     for (int i = 0; i < count; i++)
     {
-        if (this->channelText(i).isEmpty())
-        {
-            QMessageBox::information(
-                this, "Watch",
-                QStringLiteral("Enter a channel for pane %1.").arg(i + 1));
-            this->rows_[i].channel->setFocus();
-            return;
-        }
+        any = any || !this->channelText(i).isEmpty();
+    }
+    if (!any)
+    {
+        QMessageBox::information(this, "Watch", "Enter at least one channel.");
+        this->rows_[0].channel->setFocus();
+        return;
+    }
+
+    if (this->makeDefault_ != nullptr && this->makeDefault_->isChecked())
+    {
+        getSettings()->watchDefaultLayout = static_cast<int>(this->layout_);
     }
 
     auto req = this->result();
@@ -416,11 +427,33 @@ void WatchDialog::accept()
     QStringList names;
     for (const auto &p : req.panes)
     {
-        names << p.channel;
+        if (!p.channel.isEmpty())
+        {
+            names << p.channel;
+        }
     }
     rememberChannels(names);
 
     QDialog::accept();
+}
+
+WatchRequest makeWatchRequest(WatchLayout layout,
+                              const QMap<int, QString> &channels)
+{
+    WatchRequest req;
+    req.layout = layout;
+    const int count = paneCount(layout);
+    const auto quality = count == 1
+                             ? getSettings()->watchSingleQuality.getValue()
+                             : QUALITY_MULTI_DEFAULT;
+    for (int i = 1; i <= count; i++)
+    {
+        PaneConfig c;
+        c.channel = channels.value(i).trimmed().toLower();
+        c.quality = qualityNames().contains(quality) ? quality : QUALITY_SOURCE;
+        req.panes.append(c);
+    }
+    return req;
 }
 
 WatchRequest WatchDialog::result() const

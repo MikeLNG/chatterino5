@@ -604,7 +604,10 @@ void WindowManager::save()
             QJsonObject tabObj;
             SplitContainer *tab = dynamic_cast<SplitContainer *>(
                 window->getNotebook().getPageAt(tabIndex));
-            assert(tab != nullptr);
+            if (tab == nullptr)
+            {
+                continue;  // the Following tab isn't saved
+            }
 
             bool isSelected = window->getNotebook().getSelectedPage() == tab;
             WindowManager::encodeTab(tab, isSelected, tabObj);

@@ -32,7 +32,11 @@ QList<SplitContainer *> openPages(Window *window)
     auto &nb = window->getNotebook();
     for (int i = 0; i < nb.getPageCount(); ++i)
     {
-        pages.append(static_cast<SplitContainer *>(nb.getPageAt(i)));
+        // The Following tab isn't a split container.
+        if (auto *page = dynamic_cast<SplitContainer *>(nb.getPageAt(i)))
+        {
+            pages.append(page);
+        }
     }
 
     return pages;

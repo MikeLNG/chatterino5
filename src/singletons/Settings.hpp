@@ -662,6 +662,8 @@ public:
     /// Last session (JSON), used to prefill the Watch dialog
     QStringSetting watchLastSession = {"/watch/lastSession", ""};
     QStringSetting watchWindowGeometry = {"/watch/windowGeometry", ""};
+    /// Layout a click in the Following tab opens (WatchLayout, 0 = Single)
+    IntSetting watchDefaultLayout = {"/watch/defaultLayout", 0};
     /// Twitch login from the "login with code" flow (Twitch TV app client),
     /// used only for direct, ad-free playback of channels you're subbed to.
     QStringSetting watchTwitchToken = {"/watch/twitchToken", ""};

@@ -7,8 +7,10 @@
 #include "singletons/Settings.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
+#include "widgets/watch/FollowingView.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -85,6 +87,9 @@ WatchWindow::WatchWindow()
                  [this] {
                      ColourGroupsPanel::showPanel(this);
                  });
+        addLabel("▦ Following", "Live channels you follow", [this] {
+            showFollowingPanel(this);
+        });
         this->flipSideControl_ =
             addLabel("⇆ Flip side",
                      "Move chat to the other side (Ctrl+Shift+F)", [this] {
@@ -120,6 +125,8 @@ WatchWindow::WatchWindow()
             toolButton("⛶ Full screen", "Full screen (F11)");
         auto *coloursButton = toolButton(
             "🎨 Colours", "User colour groups and special message colours");
+        auto *followingButton =
+            toolButton("▦ Following", "Live channels you follow");
         auto *hint = new QLabel(hintText);
         hint->setStyleSheet("color: gray;");
 
@@ -132,6 +139,7 @@ WatchWindow::WatchWindow()
         tl->addStretch(1);
         tl->addWidget(hint);
         tl->addSpacing(12);
+        tl->addWidget(followingButton);
         tl->addWidget(coloursButton);
         tl->addWidget(fullscreenButton);
         layout->addWidget(toolbar);
@@ -147,6 +155,9 @@ WatchWindow::WatchWindow()
         });
         QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
             this->toggleFullscreen();
+        });
+        QObject::connect(followingButton, &QToolButton::clicked, this, [this] {
+            showFollowingPanel(this);
         });
         QObject::connect(coloursButton, &QToolButton::clicked, this, [this] {
             ColourGroupsPanel::showPanel(this);
@@ -188,7 +199,20 @@ WatchWindow::~WatchWindow()
 
 WatchWindow *WatchWindow::instance()
 {
-    return instanceRef().data();
+    if (auto *window = instanceRef().data())
+    {
+        return window;
+    }
+    // The last used one was closed; any other open one will do.
+    for (auto *widget : QApplication::topLevelWidgets())
+    {
+        auto *window = qobject_cast<WatchWindow *>(widget);
+        if (window != nullptr && window->isVisible())
+        {
+            return window;
+        }
+    }
+    return nullptr;
 }
 
 void WatchWindow::openDialog(QWidget *parent, const QString &channel)
@@ -207,9 +231,22 @@ void WatchWindow::openDialog(QWidget *parent, const QString &channel)
                                });
         if (it == prefill.panes.end())
         {
-            PaneConfig p;
-            p.channel = name;
-            prefill.panes.prepend(p);
+            // Into the first empty pane, else in front.
+            auto empty =
+                std::find_if(prefill.panes.begin(), prefill.panes.end(),
+                             [](const PaneConfig &p) {
+                                 return p.channel.isEmpty();
+                             });
+            if (empty != prefill.panes.end())
+            {
+                empty->channel = name;
+            }
+            else
+            {
+                PaneConfig p;
+                p.channel = name;
+                prefill.panes.prepend(p);
+            }
         }
     }
 
@@ -231,6 +268,64 @@ void WatchWindow::openDialog(QWidget *parent, const QString &channel)
     window->apply(dialog.result());
 }
 
+WatchWindow *WatchWindow::openNew(const WatchRequest &request)
+{
+    auto *previous = instance();
+    auto *window = new WatchWindow;
+    if (previous != nullptr && previous->isVisible() &&
+        !previous->isMaximized() && !previous->isFullScreen())
+    {
+        // Cascade from the last one so it doesn't hide it exactly.
+        window->resize(previous->size());
+        window->move(previous->pos() + QPoint(40, 40));
+    }
+    instanceRef() = window;
+    window->show();
+    window->raise();
+    window->activateWindow();
+    window->apply(request);
+    return window;
+}
+
+bool WatchWindow::openDialogNew(QWidget *parent, const WatchRequest &prefill)
+{
+    WatchDialog dialog(prefill, parent);
+    if (dialog.exec() != QDialog::Accepted)
+    {
+        return false;
+    }
+    WatchWindow::openNew(dialog.result());
+    return true;
+}
+
+void WatchWindow::changeEvent(QEvent *event)
+{
+    BaseWindow::changeEvent(event);
+    // "The" Watch window (for Add to Watch… and Ctrl+N) is the one last used.
+    if (event->type() == QEvent::ActivationChange && this->isActiveWindow())
+    {
+        instanceRef() = this;
+    }
+}
+
+void WatchWindow::addToPane(int index)
+{
+    if (index < 0 || index >= this->panes_.size())
+    {
+        return;
+    }
+    auto login = pickStream(this);
+    if (login.isEmpty())
+    {
+        return;
+    }
+    auto config = this->panes_[index]->config();
+    config.channel = login;
+    this->panes_[index]->setConfig(config);
+    WatchDialog::rememberChannels({login});
+    this->saveSession();
+}
+
 WatchPane *WatchWindow::pane(int index)
 {
     while (this->panes_.size() <= index)
@@ -241,6 +336,9 @@ WatchPane *WatchWindow::pane(int index)
         });
         QObject::connect(p, &WatchPane::replaceRequested, this, [this](int i) {
             this->replacePane(i);
+        });
+        QObject::connect(p, &WatchPane::addRequested, this, [this](int i) {
+            this->addToPane(i);
         });
         QObject::connect(p, &WatchPane::swapRequested, this,
                          [this](int from, int to) {
@@ -276,11 +374,12 @@ void WatchWindow::apply(const WatchRequest &request)
 
     this->rebuildLayout();
 
-    // Audio starts on the first unmuted pane.
+    // Audio starts on the first unmuted pane with a stream.
     int active = 0;
     for (int i = 0; i < count; i++)
     {
-        if (!request.panes.value(i).muted)
+        const auto config = request.panes.value(i);
+        if (!config.muted && !config.channel.isEmpty())
         {
             active = i;
             break;

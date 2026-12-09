@@ -441,6 +441,11 @@ QString clearmessages(const CommandContext &ctx)
                             ->getNotebook()
                             .getSelectedPage();
 
+    // The Following tab has no splits.
+    if (currentPage == nullptr)
+    {
+        return "";
+    }
     if (auto *split = currentPage->getSelectedSplit())
     {
         split->getChannelView().clearMessages();
@@ -736,7 +741,10 @@ QString openUsercard(const CommandContext &ctx)
         {
             auto *page = notebook.getPageAt(i);
             auto *container = dynamic_cast<SplitContainer *>(page);
-            assert(container != nullptr);
+            if (container == nullptr)
+            {
+                continue;  // the Following tab
+            }
             for (auto *split : container->getSplits())
             {
                 if (split->getChannel() == channel)

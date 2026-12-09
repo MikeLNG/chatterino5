@@ -37,6 +37,7 @@
 #include "widgets/splits/ClosedSplits.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
+#include "widgets/watch/FollowingView.hpp"
 #include "widgets/watch/WatchWindow.hpp"
 
 #ifndef NDEBUG
@@ -78,6 +79,16 @@ Window::Window(WindowType type, QWidget *parent)
             this->onAccountSelected();
         });
     this->onAccountSelected();
+
+    if (type == WindowType::Main && !getApp()->getArgs().isAnyEmbed())
+    {
+        // The Following tab: always first; can't be closed, renamed or moved.
+        auto *following =
+            new watch::FollowingView(watch::FollowingView::Mode::Tab);
+        auto *tab =
+            this->notebook_->Notebook::addPage(following, "Following", false);
+        tab->setPermanent(true);
+    }
 
     if (type == WindowType::Main)
     {

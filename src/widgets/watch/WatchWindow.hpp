@@ -30,18 +30,27 @@ public:
     WatchWindow();
     ~WatchWindow() override;
 
-    /// The open Watch window, or nullptr.
+    /// The Watch window last used (any open one if that was closed), or
+    /// nullptr.
     static WatchWindow *instance();
 
     /// Shows the Watch dialog. If channel is given, it is put in pane 1.
     /// On "Watch", opens (or reuses) the Watch window.
     static void openDialog(QWidget *parent, const QString &channel = {});
 
+    /// Opens a new Watch window (others stay open) and plays request.
+    static WatchWindow *openNew(const WatchRequest &request);
+
+    /// Shows the Watch dialog prefilled with request; on "Watch", opens a new
+    /// window. Returns false if cancelled.
+    static bool openDialogNew(QWidget *parent, const WatchRequest &prefill);
+
     void apply(const WatchRequest &request);
     WatchRequest currentRequest() const;
 
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void changeEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 
 private:
@@ -51,6 +60,7 @@ private:
     void setActivePane(int index);
     void swapPanes(int from, int to);
     void replacePane(int index);
+    void addToPane(int index);
     void flipRows();
     void flipSide();
     void toggleFullscreen();

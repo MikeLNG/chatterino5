@@ -1119,10 +1119,25 @@ void NotebookTab::paintEvent(QPaintEvent *)
     }
 }
 
+void NotebookTab::setPermanent(bool permanent)
+{
+    this->permanent_ = permanent;
+    this->tabSizeChanged();
+}
+
+bool NotebookTab::isPermanent() const
+{
+    return this->permanent_;
+}
+
+bool NotebookTab::canManage() const
+{
+    return !this->permanent_ && this->notebook_->getAllowUserTabManagement();
+}
+
 bool NotebookTab::hasXButton() const
 {
-    return getSettings()->showTabCloseButton &&
-           this->notebook_->getAllowUserTabManagement();
+    return getSettings()->showTabCloseButton && this->canManage();
 }
 
 bool NotebookTab::shouldDrawXButton() const
@@ -1142,7 +1157,7 @@ void NotebookTab::mousePressEvent(QMouseEvent *event)
 
     this->update();
 
-    if (this->notebook_->getAllowUserTabManagement())
+    if (this->canManage())
     {
         switch (event->button())
         {
@@ -1185,8 +1200,7 @@ void NotebookTab::mouseReleaseEvent(QMouseEvent *event)
         }
     };
 
-    if (event->button() == Qt::MiddleButton &&
-        this->notebook_->getAllowUserTabManagement())
+    if (event->button() == Qt::MiddleButton && this->canManage())
     {
         if (this->rect().contains(event->pos()))
         {
@@ -1211,8 +1225,8 @@ void NotebookTab::mouseReleaseEvent(QMouseEvent *event)
 
 void NotebookTab::mouseDoubleClickEvent(QMouseEvent *event)
 {
-    const auto canRenameTab = this->notebook_->getAllowUserTabManagement() &&
-                              getSettings()->disableTabRenamingOnClick == false;
+    const auto canRenameTab =
+        this->canManage() && getSettings()->disableTabRenamingOnClick == false;
 
     if (event->button() == Qt::LeftButton && canRenameTab)
     {
@@ -1254,7 +1268,7 @@ void NotebookTab::dragEnterEvent(QDragEnterEvent *event)
 
     event->acceptProposedAction();
 
-    if (this->notebook_->getAllowUserTabManagement())
+    if (this->canManage())
     {
         this->notebook_->select(this->page);
     }
@@ -1290,8 +1304,7 @@ void NotebookTab::dropEvent(QDropEvent *event)
 
 void NotebookTab::mouseMoveEvent(QMouseEvent *event)
 {
-    if (getSettings()->showTabCloseButton &&
-        this->notebook_->getAllowUserTabManagement())
+    if (getSettings()->showTabCloseButton && this->canManage())
     {
         bool overX = this->getXRect().contains(event->pos());
 
@@ -1307,7 +1320,7 @@ void NotebookTab::mouseMoveEvent(QMouseEvent *event)
     QPoint relPoint = this->mapToParent(event->pos());
 
     if (this->mouseDown_ && !this->getDesiredRect().contains(relPoint) &&
-        this->notebook_->getAllowUserTabManagement())
+        this->canManage())
     {
         int index;
         QWidget *clickedPage =

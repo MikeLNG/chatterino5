@@ -8,6 +8,7 @@
 
 #include <QDialog>
 #include <QList>
+#include <QMap>
 
 class QButtonGroup;
 class QCheckBox;
@@ -41,6 +42,11 @@ struct WatchRequest {
 QJsonObject loadWatchSession();
 void saveWatchSession(const QJsonObject &session);
 WatchRequest requestFromSession(const QJsonObject &session);
+
+/// A request with channels by position (1-based); other panes are empty and
+/// open with a + to add a stream. Qualities start at their defaults.
+WatchRequest makeWatchRequest(WatchLayout layout,
+                              const QMap<int, QString> &channels);
 
 /// The "Watch…" popup, modelled on Xtra's side-by-side "+" dialog: pick a
 /// layout, then a channel, quality, mute and volume for every pane.
@@ -88,6 +94,7 @@ private:
     QList<Row> rows_;
     ChannelSuggestions *suggestions_{};
     QLabel *hint_{};
+    QCheckBox *makeDefault_{};
 };
 
 }  // namespace chatterino::watch

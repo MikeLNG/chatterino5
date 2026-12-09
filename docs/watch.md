@@ -12,6 +12,47 @@ Either opens the **Watch** dialog. Pick a layout, then a channel, quality,
 mute and volume for each pane, and click **Watch**. Chatterino starts with
 normal chat only; no stream opens until you click Watch.
 
+You can also start from the **Following** tab (below). Every click there
+opens a **new** Watch window, so several can be open at once. **▶ Watch…**,
+Ctrl+N and **Add to Watch…** act on the Watch window you used last.
+
+## Following tab
+
+The first tab of the main window is **Following**: the channels you follow
+that are live, as thumbnail cards (uptime, viewers, avatar, name, title,
+category), newest stream first. It can't be closed, renamed, moved or popped
+out, and it isn't saved with your tabs. It refreshes every minute while it's
+on screen; **⟳ Refresh** does it now. It needs Chatterino to be logged in to
+Twitch.
+
+- **Click a card**: opens a new Watch window in your **default layout**.
+  With 2 or more streams it first asks which position the stream goes in;
+  the other positions open empty with a big **+**.
+- **+ on an empty pane**: pick one of your live follows, or type any channel
+  (a twitch.tv link works too).
+- **Right-click a card**:
+  - **Queue…**: pick a layout (side by side, stacked, 3, 4 …) and click the
+    position for this stream. Clicking a filled position swaps the two;
+    switching to a smaller layout drops streams that don't fit.
+  - **Watch in… ▸**: open it now in another layout.
+  - **Open chat in a new tab**, **Add to Watch…** (adds it to the Watch
+    window you used last), **Open in browser**.
+- **Queue bar**: appears at the top once something is queued, with the
+  layout, the queued streams (× removes one), **Clear** and **▶ Watch**.
+  Queued cards show their position (1, 2, 3 …). **▶ Watch** opens the Watch
+  dialog filled in from the queue, so you can set quality, mute and volume,
+  then opens a new window and empties the queue.
+- **▦ Following** in a Watch window's title bar opens the same grid in its
+  own window.
+
+**Default layout**: Settings → External tools → Watch → *Default layout*,
+or tick **Make this layout my default** in the Watch dialog. It starts as
+1 stream with chat below.
+
+Chatterino's own **Followed channels** list (the popup with search and
+offline channels) is still there; the Following tab is the thumbnail view
+for jumping into streams.
+
 ## The bars
 
 - The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit

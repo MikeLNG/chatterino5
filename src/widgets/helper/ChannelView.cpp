@@ -3474,8 +3474,12 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
             auto &nb = getApp()->getWindows()->getMainWindow().getNotebook();
             for (int i = 0; i < nb.getPageCount(); ++i)
             {
-                openPages.push_back(
-                    static_cast<SplitContainer *>(nb.getPageAt(i)));
+                // The Following tab isn't a split container.
+                if (auto *page =
+                        dynamic_cast<SplitContainer *>(nb.getPageAt(i)))
+                {
+                    openPages.push_back(page);
+                }
             }
 
             for (auto *page : openPages)

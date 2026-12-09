@@ -36,6 +36,7 @@
 #include <QWheelEvent>
 #include <QWidget>
 
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <ranges>
@@ -158,6 +159,10 @@ void Notebook::removePage(QWidget *page)
 {
     int removingIndex = this->indexOf(page);
     assert(removingIndex != -1);
+    if (removingIndex == -1 || this->items_[removingIndex].tab->isPermanent())
+    {
+        return;
+    }
 
     if (this->selectedPage_ == page)
     {
@@ -680,7 +685,26 @@ void Notebook::rearrangePage(QWidget *page, int index)
         return;
     }
 
-    this->items_.move(this->indexOf(page), index);
+    const int from = this->indexOf(page);
+    if (from == -1 || this->items_[from].tab->isPermanent())
+    {
+        return;
+    }
+    // Permanent tabs stay in front.
+    int firstMovable = 0;
+    while (firstMovable < this->items_.count() &&
+           this->items_[firstMovable].tab->isPermanent())
+    {
+        firstMovable++;
+    }
+    index = std::clamp(index, firstMovable,
+                       static_cast<int>(this->items_.count()) - 1);
+    if (index == from)
+    {
+        return;
+    }
+
+    this->items_.move(from, index);
 
     this->performLayout(true);
     this->afterPageMoved();
@@ -1385,6 +1409,11 @@ bool Notebook::shouldShowTab(const NotebookTab *tab) const
         return false;
     }
 
+    if (tab->isPermanent())
+    {
+        return true;
+    }
+
     if (this->tabVisibilityFilter_)
     {
         return this->tabVisibilityFilter_(tab);
@@ -1397,7 +1426,12 @@ void Notebook::sortTabsAlphabetically()
 {
     assert(!this->isNotebookLayoutLocked() &&
            "sortTabsAlphabetically called while notebook layout is locked");
-    std::ranges::sort(this->items_, [](const Item &a, const Item &b) {
+    std::ranges::stable_sort(this->items_, [](const Item &a, const Item &b) {
+        // Permanent tabs stay in front.
+        if (a.tab->isPermanent() != b.tab->isPermanent())
+        {
+            return a.tab->isPermanent();
+        }
         const QString &lhs = a.tab->getTitle();
         const QString &rhs = b.tab->getTitle();
         return lhs.compare(rhs, Qt::CaseInsensitive) < 0;

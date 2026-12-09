@@ -718,6 +718,12 @@ set(SOURCE_FILES
 
         widgets/watch/ChannelSuggestions.cpp
         widgets/watch/ChannelSuggestions.hpp
+        widgets/watch/FollowingFeed.cpp
+        widgets/watch/FollowingFeed.hpp
+        widgets/watch/FollowingView.cpp
+        widgets/watch/FollowingView.hpp
+        widgets/watch/LayoutPicker.cpp
+        widgets/watch/LayoutPicker.hpp
         widgets/watch/MpvLoader.cpp
         widgets/watch/MpvLoader.hpp
         widgets/watch/MpvWidget.cpp
