@@ -9,6 +9,7 @@
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
+#include "widgets/helper/ChannelView.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/watch/JumpSlider.hpp"
 #include "widgets/watch/MpvLoader.hpp"
@@ -466,6 +467,21 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->splitter_->addWidget(this->videoColumn_);
     this->splitter_->addWidget(this->chat_);
     this->videoColumn_->installEventFilter(this);
+
+    // Chat synced to the video: other people's messages wait for the ⏱
+    // delay, so they line up with what's on screen.
+    this->syncChat_ = getSettings()->watchSyncChat;
+    this->chat_->getChannelView().setMessageDelay([this] {
+        return this->syncChat_ ? this->chatDelayMs_ : 0;
+    });
+    this->chatDelayLabel_ = new QLabel(this->chat_);
+    this->chatDelayLabel_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    this->chatDelayLabel_->setStyleSheet(
+        "QLabel { color: #b8b8c4; background: rgba(24, 24, 27, 200); "
+        "border-radius: 3px; padding: 1px 5px; font-size: 11px; }");
+    this->chatDelayLabel_->setToolTip("Chat is held back to match the video");
+    this->chatDelayLabel_->hide();
+    this->chat_->installEventFilter(this);
     // Channel info lives in the purple bar, so the chat needs no header.
     this->chat_->setHeaderVisible(false);
     // Without this the splitter stops at the width the message box and its
@@ -811,6 +827,10 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
         Q_EMIT this->proxySettingsRequested();
         return true;
     }
+    if (watched == this->chat_ && event->type() == QEvent::Resize)
+    {
+        this->updateChatDelayLabel();
+    }
     if (watched == this->videoColumn_ &&
         (event->type() == QEvent::Resize || event->type() == QEvent::Move))
     {
@@ -975,6 +995,9 @@ void WatchPane::startPlayback()
         // A new stream starts with the normal safe buffer.
         this->marginChannel_ = this->config_.channel;
         this->liveMargin_ = SAFE_MARGIN;
+        // Until the new stream's delay is measured, chat isn't held back.
+        this->chatDelayMs_ = 0;
+        this->updateChatDelayLabel();
         this->video_->setRefillSeconds(2.0);
     }
     this->retryTimer_->stop();
@@ -1160,6 +1183,12 @@ void WatchPane::updateLatency()
                                1000.0;
         if (latency > -2 && latency < 600)
         {
+            const int delayMs = std::clamp(int(latency * 1000), 0, 20000);
+            if (std::abs(delayMs - this->chatDelayMs_) >= 50)
+            {
+                this->chatDelayMs_ = delayMs;
+                this->updateChatDelayLabel();
+            }
             text =
                 QStringLiteral("⏱ %1s").arg(std::max(0.0, latency), 0, 'f', 2);
             tooltip = QStringLiteral("Delay to the streamer: %1s\n%2s "
@@ -1463,6 +1492,23 @@ void WatchPane::setRecording(bool recording, bool reveal)
     this->updateSeparators();
 }
 
+void WatchPane::updateChatDelayLabel()
+{
+    const bool show = this->syncChat_ && this->chatDelayMs_ > 0;
+    if (show)
+    {
+        this->chatDelayLabel_->setText(
+            QStringLiteral("chat −%1s")
+                .arg(this->chatDelayMs_ / 1000.0, 0, 'f', 1));
+        this->chatDelayLabel_->adjustSize();
+        // Top right of the chat, clear of the scrollbar.
+        this->chatDelayLabel_->move(
+            this->chat_->width() - this->chatDelayLabel_->width() - 14, 4);
+        this->chatDelayLabel_->raise();
+    }
+    this->chatDelayLabel_->setVisible(show);
+}
+
 void WatchPane::updatePlayButton()
 {
     // Always shown while paused (so you can tell); otherwise only while the
@@ -1516,6 +1562,15 @@ void WatchPane::showMenu(const QPoint &globalPos, bool quickControls)
     }
 
     auto *chatActions = menu.addMenu("Chat");
+    auto *sync = chatActions->addAction("Sync chat to the video", this, [this] {
+        this->syncChat_ = !this->syncChat_;
+        this->logEvent(this->syncChat_ ? QStringLiteral("Chat sync on")
+                                       : QStringLiteral("Chat sync off"));
+        this->updateChatDelayLabel();
+    });
+    sync->setCheckable(true);
+    sync->setChecked(this->syncChat_);
+    chatActions->addSeparator();
     chatActions->addAction("Search…", this, [this] {
         this->chat_->showSearch(true);
     });

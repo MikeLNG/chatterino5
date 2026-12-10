@@ -125,6 +125,7 @@ private:
     /// jump to live, mute and reload come first.
     void showMenu(const QPoint &globalPos, bool quickControls);
     void updatePlayButton();
+    void updateChatDelayLabel();
     /// Stopping opens the log's folder unless reveal is false.
     void setRecording(bool recording, bool reveal = true);
     /// Writes a line to the diagnostics log, if recording.
@@ -229,6 +230,11 @@ private:
     /// Seconds of buffer kept behind the newest video: 4, raised by 2 after
     /// each stutter (up to 8) for the rest of the stream.
     double liveMargin_ = 4.0;
+
+    /// Chat held back by the ⏱ delay (⋯ → Chat → Sync chat to the video)
+    bool syncChat_ = true;
+    int chatDelayMs_ = 0;
+    QLabel *chatDelayLabel_{};
     QString marginChannel_;
     /// Since playback (re)started or jumped: early stalls aren't stutters.
     QElapsedTimer steadyFor_;

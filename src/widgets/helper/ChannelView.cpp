@@ -1035,10 +1035,83 @@ bool ChannelView::showScrollbarHighlights() const
     return this->channel_->getType() != Channel::Type::TwitchMentions;
 }
 
+void ChannelView::addFromUnderlying(const MessagePtr &message,
+                                    std::optional<MessageFlags> overridingFlags)
+{
+    if (this->channel_->lastDate_ != QDate::currentDate())
+    {
+        // Day change message
+        this->channel_->lastDate_ = QDate::currentDate();
+        auto msg = makeSystemMessage(
+            QLocale().toString(QDate::currentDate(), QLocale::LongFormat),
+            QTime(0, 0));
+        msg->flags.set(MessageFlag::DoNotLog);
+        this->channel_->addMessage(msg, MessageContext::Original);
+    }
+    auto copy = message;
+    this->channel_->addMessage(copy, MessageContext::Repost, overridingFlags);
+    this->messageAddedToChannel(copy);
+}
+
+void ChannelView::setMessageDelay(std::function<int()> delayMs)
+{
+    this->messageDelay_ = std::move(delayMs);
+    if (this->delayTimer_ == nullptr)
+    {
+        this->delayTimer_ = new QTimer(this);
+        this->delayTimer_->setInterval(100);
+        QObject::connect(this->delayTimer_, &QTimer::timeout, this, [this] {
+            this->flushDelayed(false);
+        });
+    }
+}
+
+bool ChannelView::shouldDelay(const MessagePtr &message) const
+{
+    if (!this->messageDelay_ || this->messageDelay_() <= 0)
+    {
+        return false;
+    }
+    if (message->flags.hasAny(MessageFlag::System, MessageFlag::Timeout,
+                              MessageFlag::ModerationAction))
+    {
+        return false;
+    }
+    // Your own messages show the moment you send them.
+    const auto me = getApp()->getAccounts()->twitch.getCurrent()->getUserName();
+    return me.isEmpty() ||
+           message->loginName.compare(me, Qt::CaseInsensitive) != 0;
+}
+
+void ChannelView::flushDelayed(bool all)
+{
+    const int delay = this->messageDelay_ ? this->messageDelay_() : 0;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    while (!this->delayed_.empty())
+    {
+        auto &front = this->delayed_.front();
+        if (!all && delay > 0 && now - front.arrivedMs < delay)
+        {
+            break;
+        }
+        auto held = std::move(front);
+        this->delayed_.pop_front();
+        if (this->shouldIncludeMessage(held.message))
+        {
+            this->addFromUnderlying(held.message, held.flags);
+        }
+    }
+    if (this->delayed_.empty() && this->delayTimer_ != nullptr)
+    {
+        this->delayTimer_->stop();
+    }
+}
+
 void ChannelView::setChannel(const ChannelPtr &underlyingChannel)
 {
     /// Clear connections from the last channel
     this->channelConnections_.clear();
+    this->delayed_.clear();
 
     this->clearMessages();
     this->scrollBar_->clearHighlights();
@@ -1056,23 +1129,22 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel)
         underlyingChannel->messageAppended,
         [this](MessagePtr &message,
                std::optional<MessageFlags> overridingFlags) {
-            if (this->shouldIncludeMessage(message))
+            if (!this->shouldIncludeMessage(message))
             {
-                if (this->channel_->lastDate_ != QDate::currentDate())
-                {
-                    // Day change message
-                    this->channel_->lastDate_ = QDate::currentDate();
-                    auto msg = makeSystemMessage(
-                        QLocale().toString(QDate::currentDate(),
-                                           QLocale::LongFormat),
-                        QTime(0, 0));
-                    msg->flags.set(MessageFlag::DoNotLog);
-                    this->channel_->addMessage(msg, MessageContext::Original);
-                }
-                this->channel_->addMessage(message, MessageContext::Repost,
-                                           overridingFlags);
-                this->messageAddedToChannel(message);
+                return;
             }
+            if (this->shouldDelay(message))
+            {
+                this->delayed_.push_back({message, overridingFlags,
+                                          QDateTime::currentMSecsSinceEpoch()});
+                if (this->delayTimer_ != nullptr &&
+                    !this->delayTimer_->isActive())
+                {
+                    this->delayTimer_->start();
+                }
+                return;
+            }
+            this->addFromUnderlying(message, overridingFlags);
         });
 
     this->channelConnections_.managedConnect(
@@ -1093,6 +1165,15 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel)
     this->channelConnections_.managedConnect(
         underlyingChannel->messageReplaced,
         [this](auto index, const auto &prev, const auto &replacement) {
+            // Still held back (chat sync): swap it in the queue.
+            for (auto &held : this->delayed_)
+            {
+                if (held.message == prev)
+                {
+                    held.message = replacement;
+                    return;
+                }
+            }
             if (this->shouldIncludeMessage(replacement))
             {
                 this->channel_->replaceMessage(index, prev, replacement);

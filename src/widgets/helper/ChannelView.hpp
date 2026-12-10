@@ -25,6 +25,9 @@
 #include <QWidget>
 
 #include <cstdint>
+#include <deque>
+#include <functional>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -180,6 +183,11 @@ public:
     /// @see #underlyingChannel()
     void setChannel(const ChannelPtr &underlyingChannel);
 
+    /// Chatterino5 Watch: hold other people's messages back this many ms
+    /// (called for each message), so chat lines up with a delayed video.
+    /// Your own messages, system and moderation messages show at once.
+    void setMessageDelay(std::function<int()> delayMs);
+
     void setFilters(const QList<QUuid> &ids);
     QList<QUuid> getFilterIds() const;
     FilterSetPtr getFilterSet() const;
@@ -295,7 +303,8 @@ protected:
                          QPointF &relativePos, int &index);
 
 private:
-    struct InternalCtor {};
+    struct InternalCtor {
+    };
 
     ChannelView(InternalCtor tag, QWidget *parent, Split *split,
                 Context context, size_t messagesLimit);
@@ -502,6 +511,20 @@ private:
 
     // channelConnections_ will be cleared when the underlying channel of the channelview changes
     pajlada::Signals::SignalHolder channelConnections_;
+
+    // Chatterino5 Watch: chat synced to the video (see setMessageDelay)
+    struct DelayedMessage {
+        MessagePtr message;
+        std::optional<MessageFlags> flags;
+        qint64 arrivedMs;
+    };
+    void addFromUnderlying(const MessagePtr &message,
+                           std::optional<MessageFlags> overridingFlags);
+    bool shouldDelay(const MessagePtr &message) const;
+    void flushDelayed(bool all);
+    std::function<int()> messageDelay_;
+    std::deque<DelayedMessage> delayed_;
+    QTimer *delayTimer_ = nullptr;
 
     std::unordered_set<std::shared_ptr<MessageLayout>> messagesOnScreen_;
 

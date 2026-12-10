@@ -235,6 +235,12 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
                                 s.watchShowTitle)
             ->setTooltip("The full title also shows when you hover the bar")
             ->addTo(layout);
+        SettingWidget::checkbox("Sync chat to the video", s.watchSyncChat)
+            ->setTooltip(
+                "Holds chat back by the stream's ⏱ delay, so reactions show "
+                "up when you see the moment. Your own messages show at once. "
+                "Per pane: ⋯ → Chat → Sync chat to the video")
+            ->addTo(layout);
     }
 
     // Ad-free subs

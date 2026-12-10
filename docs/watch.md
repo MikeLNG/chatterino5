@@ -168,6 +168,12 @@ with 720px of chat under it.
   jumping to live or un-pausing goes back to that point, not the very
   edge, so they don't stutter. If one still stutters, that stream keeps 2 s
   more from then on (up to 8 s).
+- **Chat is synced to the video** (on by default): other people's messages
+  wait for that pane's ⏱ delay, so reactions show up when you see the
+  moment. A small "chat −4.8s" tag on the chat shows it's on. Your own
+  messages, and system / moderation messages, show at once. Toggle per pane
+  in ⋯ → Chat → *Sync chat to the video*, or the default in Settings →
+  Chatterino5.
 - While paused the ⏱ stops counting and pulses
   **⏸ Paused** instead; clicking it plays (at live).
 - Double-click: full screen (F11). Sound only changes with the mute button,

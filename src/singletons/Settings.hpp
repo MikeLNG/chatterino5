@@ -665,6 +665,8 @@ public:
     IntSetting watchDefaultLayout = {"/watch/defaultLayout", 0};
     /// Show the stream title in each pane's purple bar
     BoolSetting watchShowTitle = {"/watch/showTitle", false};
+    /// Delay each pane's chat by its video's ⏱ delay
+    BoolSetting watchSyncChat = {"/watch/syncChat", true};
     /// Favourite channels (logins): shown first in the Following tab
     QStringSetting watchFavourites = {"/watch/favourites", ""};
     /// Chatterino opens on the Following tab
