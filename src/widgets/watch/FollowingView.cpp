@@ -393,10 +393,32 @@ void StreamCardGrid::mouseReleaseEvent(QMouseEvent *event)
     }
 }
 
+void StreamCardGrid::mousePressEvent(QMouseEvent *event)
+{
+    // Keep presses here: unhandled ones travel up to the notebook, whose
+    // right-click shows the tab menu instead of the card's.
+    event->accept();
+    if (event->button() == Qt::RightButton)
+    {
+        int i = this->cardAt(event->pos());
+        if (i >= 0 && this->onContextMenu)
+        {
+            auto login = this->streams_[i].login;
+            this->onContextMenu(login, event->globalPosition().toPoint());
+        }
+    }
+}
+
 void StreamCardGrid::contextMenuEvent(QContextMenuEvent *event)
 {
-    int i = this->cardAt(event->pos());
-    if (i >= 0 && this->onContextMenu)
+    // Mouse right-clicks are handled on press; this is the menu key.
+    event->accept();
+    if (event->reason() == QContextMenuEvent::Mouse)
+    {
+        return;
+    }
+    int i = this->hovered_;
+    if (i >= 0 && i < this->streams_.size() && this->onContextMenu)
     {
         auto login = this->streams_[i].login;
         this->onContextMenu(login, event->globalPos());
@@ -596,6 +618,12 @@ void FollowingView::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     FollowingFeed::instance().setViewVisible(this, true);
+}
+
+void FollowingView::mousePressEvent(QMouseEvent *event)
+{
+    // Not the notebook's tab menu when right-clicking empty space here.
+    event->accept();
 }
 
 void FollowingView::hideEvent(QHideEvent *event)
