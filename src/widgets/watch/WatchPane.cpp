@@ -228,8 +228,11 @@ QList<WatchPane *> &allPanes()
     return panes;
 }
 
-/// After a jump to live, this much is still buffered (see MpvWidget).
-constexpr double LIVE_MARGIN = 1.5;
+/// The safe buffer behind the newest video: where streams start, jump to
+/// live and resume. Raised after a stutter, up to MAX_MARGIN.
+constexpr double SAFE_MARGIN = 4.0;
+constexpr double MARGIN_STEP = 2.0;
+constexpr double MAX_MARGIN = 8.0;
 /// Behind live by more than this (past the margin) turns the ⏱ orange.
 constexpr double DRIFT_SECONDS = 3.0;
 
@@ -617,6 +620,19 @@ WatchPane::WatchPane(int index, QWidget *parent)
         [this](bool buffering) {
             this->logEvent(buffering ? QStringLiteral("Buffering started")
                                      : QStringLiteral("Buffering ended"));
+            // A stall while playing steadily is a stutter: keep a bigger
+            // buffer from now on. mpv refills up to it before playing again,
+            // so this one pause pays for it.
+            if (buffering && !this->paused_ && this->steadyFor_.isValid() &&
+                this->steadyFor_.elapsed() > 8000 &&
+                this->liveMargin_ < MAX_MARGIN)
+            {
+                this->liveMargin_ =
+                    std::min(MAX_MARGIN, this->liveMargin_ + MARGIN_STEP);
+                this->video_->setRefillSeconds(this->liveMargin_ - 1.0);
+                this->logEvent(QStringLiteral("Stutter: buffer raised to %1 s")
+                                   .arg(this->liveMargin_));
+            }
             if (buffering)
             {
                 this->statusLabel_->setText("Buffering…");
@@ -913,8 +929,9 @@ void WatchPane::setPaused(bool paused)
     const bool keptUp = !this->failedWhilePaused_ && behind >= 0 &&
                         behind + DRIFT_SECONDS >= pausedSecs;
     this->video_->setPaused(false);
-    if (keptUp && this->video_->seekToLive())
+    if (keptUp && this->video_->seekToLive(this->liveMargin_))
     {
+        this->steadyFor_.start();
         this->updateHeader();
         this->updateLatency();
         return;
@@ -953,6 +970,13 @@ void WatchPane::updateSubscriberState()
 void WatchPane::startPlayback()
 {
     this->logEvent(QStringLiteral("Opening %1").arg(this->config_.channel));
+    if (this->marginChannel_ != this->config_.channel)
+    {
+        // A new stream starts with the normal safe buffer.
+        this->marginChannel_ = this->config_.channel;
+        this->liveMargin_ = SAFE_MARGIN;
+        this->video_->setRefillSeconds(2.0);
+    }
     this->retryTimer_->stop();
     if (this->paused_)
     {
@@ -1067,7 +1091,9 @@ void WatchPane::playSelectedVariant()
             this->pollPlaylistEdge();
         });
     }
-    this->video_->play(variant->url, this->resolved_.mpvHttpProxy);
+    this->video_->play(variant->url, this->resolved_.mpvHttpProxy,
+                       this->liveMargin_);
+    this->steadyFor_.start();
     this->updateHeader();
 }
 
@@ -1120,7 +1146,7 @@ void WatchPane::updateLatency()
     }
 
     const double behind = std::max(0.0, cacheEnd - position);
-    const double extra = std::max(0.0, behind - LIVE_MARGIN);
+    const double extra = std::max(0.0, behind - this->liveMargin_);
     const bool drifted = extra > DRIFT_SECONDS;
 
     QString text = QStringLiteral("⏱ …");
@@ -1202,7 +1228,8 @@ void WatchPane::jumpToLive()
         return;
     }
     this->logEvent(QStringLiteral("Jump to live"));
-    if (!this->video_->seekToLive())
+    this->steadyFor_.start();
+    if (!this->video_->seekToLive(this->liveMargin_))
     {
         // Nothing downloaded to jump into: reopen the rendition.
         this->logEvent(

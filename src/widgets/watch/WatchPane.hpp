@@ -226,6 +226,13 @@ private:
     QElapsedTimer pausedFor_;
     bool failedWhilePaused_ = false;
 
+    /// Seconds of buffer kept behind the newest video: 4, raised by 2 after
+    /// each stutter (up to 8) for the rest of the stream.
+    double liveMargin_ = 4.0;
+    QString marginChannel_;
+    /// Since playback (re)started or jumped: early stalls aren't stutters.
+    QElapsedTimer steadyFor_;
+
     // Live info (uptime, viewers, category, title) for the purple bar
     std::shared_ptr<Channel> statusChannel_;
     pajlada::Signals::SignalHolder statusSignals_;

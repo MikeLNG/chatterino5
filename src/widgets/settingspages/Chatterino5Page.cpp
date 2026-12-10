@@ -235,9 +235,6 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
                                 s.watchShowTitle)
             ->setTooltip("The full title also shows when you hover the bar")
             ->addTo(layout);
-        SettingWidget::checkbox("Start near the live edge (lower latency)",
-                                s.watchLowLatency)
-            ->addTo(layout);
     }
 
     // Ad-free subs

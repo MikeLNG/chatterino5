@@ -25,7 +25,11 @@ public:
     bool isAvailable() const;
 
     /// Plays url. httpProxy ("http://user:pass@host:port") may be empty.
-    void play(const QString &url, const QString &httpProxy);
+    /// A live stream starts about liveMargin seconds behind the newest video.
+    void play(const QString &url, const QString &httpProxy, double liveMargin);
+    /// After running dry, wait until this many seconds are downloaded
+    /// before playing again.
+    void setRefillSeconds(double seconds);
     void stop();
     void setPaused(bool paused);
     void setVolume(int volume);
@@ -39,7 +43,7 @@ public:
     bool liveTimes(double &position, double &cacheEnd) const;
     /// Jumps to just before the newest downloaded video, without
     /// reconnecting. False if there's nothing to jump to.
-    bool seekToLive();
+    bool seekToLive(double margin);
 
     /// Reads an mpv property (diagnostics). False if unavailable.
     bool doubleProperty(const char *name, double &value) const;

@@ -14,6 +14,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 namespace chatterino::watch {
 
@@ -67,12 +68,9 @@ MpvWidget::MpvWidget(QWidget *parent)
     opt("hwdec", getSettings()->watchHwdec.getValue());
     opt("cache", "yes");
     opt("demuxer-max-bytes", "64MiB");
-    if (getSettings()->watchLowLatency)
-    {
-        // Start near the live edge instead of 3 segments back.
-        opt("demuxer-lavf-o", "live_start_index=-1");
-        opt("cache-pause-wait", "1");
-    }
+    // After running dry, refill a few seconds before playing again (the
+    // pane raises this after a stutter).
+    opt("cache-pause-wait", "2");
 
     if (api->initialize(this->mpv_) < 0)
     {
@@ -106,7 +104,8 @@ bool MpvWidget::isAvailable() const
     return this->mpv_ != nullptr;
 }
 
-void MpvWidget::play(const QString &url, const QString &httpProxy)
+void MpvWidget::play(const QString &url, const QString &httpProxy,
+                     double liveMargin)
 {
     const auto *api = mpvApi();
     if (api == nullptr || this->mpv_ == nullptr)
@@ -117,6 +116,13 @@ void MpvWidget::play(const QString &url, const QString &httpProxy)
     this->stopping_ = false;
     api->setPropertyString(this->mpv_, "http-proxy",
                            httpProxy.toUtf8().constData());
+    // Twitch segments are 2 s: start enough of them back from the newest
+    // one to have liveMargin seconds of buffer (4 s → 3 segments).
+    const int segmentsBack = int(std::ceil(liveMargin / 2.0)) + 1;
+    api->setPropertyString(
+        this->mpv_, "demuxer-lavf-o",
+        QByteArray("live_start_index=-" + QByteArray::number(segmentsBack))
+            .constData());
 
     auto urlBytes = url.toUtf8();
     const char *cmd[] = {"loadfile", urlBytes.constData(), "replace", nullptr};
@@ -150,7 +156,6 @@ namespace {
 
 /// Kept between the play position and the newest video after a jump to live,
 /// so playback doesn't stall straight away waiting for the next segment.
-constexpr double LIVE_MARGIN = 1.5;
 
 }  // namespace
 
@@ -226,7 +231,18 @@ double MpvWidget::behindLive() const
     return std::max(0.0, cacheEnd - position);
 }
 
-bool MpvWidget::seekToLive()
+void MpvWidget::setRefillSeconds(double seconds)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+    api->setPropertyString(this->mpv_, "cache-pause-wait",
+                           QByteArray::number(seconds, 'f', 1).constData());
+}
+
+bool MpvWidget::seekToLive(double margin)
 {
     const auto *api = mpvApi();
     if (api == nullptr || this->mpv_ == nullptr || api->getProperty == nullptr)
@@ -241,7 +257,7 @@ bool MpvWidget::seekToLive()
         return false;
     }
     const auto target =
-        QByteArray::number(std::max(0.0, cacheEnd - LIVE_MARGIN), 'f', 3);
+        QByteArray::number(std::max(0.0, cacheEnd - margin), 'f', 3);
     const char *args[] = {"seek", target.constData(), "absolute", nullptr};
     return api->command(this->mpv_, args) >= 0;
 }

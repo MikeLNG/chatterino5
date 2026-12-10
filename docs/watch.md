@@ -163,7 +163,12 @@ with 720px of chat under it.
   measuring. Grey when you're at live;
   orange once you're 3s or more behind (after pausing or buffering). Click
   it to jump to live, instantly. Hover for the breakdown. It never speeds
-  playback up to catch up. While paused it stops counting and pulses
+  playback up to catch up.
+- Streams play about **4 s behind** the newest video (a safe buffer), and
+  jumping to live or un-pausing goes back to that point, not the very
+  edge, so they don't stutter. If one still stutters, that stream keeps 2 s
+  more from then on (up to 8 s).
+- While paused the ⏱ stops counting and pulses
   **⏸ Paused** instead; clicking it plays (at live).
 - Double-click: full screen (F11). Sound only changes with the mute button,
   the volume slider or the mouse wheel over a video. Clicking a volume
