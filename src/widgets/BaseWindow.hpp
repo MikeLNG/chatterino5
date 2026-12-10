@@ -74,6 +74,9 @@ public:
     }
 
     LabelButton *addTitleBarLabel(std::function<void()> onClicked);
+    /// An empty, draggable gap in the title bar, inserted where the next
+    /// label would go (so labels added afterwards sit left of it).
+    QWidget *addTitleBarSpacer();
 
     void moveTo(QPoint point, widgets::BoundsChecking mode);
 

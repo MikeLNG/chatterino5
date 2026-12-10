@@ -84,6 +84,8 @@ public:
     /// while it's hidden.
     int chatSize() const;
     bool chatBelow() const;
+    /// Right edge of the video (not its chat), in window coordinates.
+    int videoRightInWindow() const;
 
     void setActive(bool active);
 
@@ -107,6 +109,8 @@ Q_SIGNALS:
     void swapRequested(int from, int to);
     void fullscreenRequested();
     void configChanged();
+    /// The video column moved or resized (the title bar follows it).
+    void videoGeometryChanged();
 
 private:
     void startPlayback();
@@ -131,6 +135,10 @@ private:
     /// While dragging the video/chat divider: lock onto another chat's size
     /// or the 16:9 fit when within reach.
     void snapChatDivider();
+    /// Double-click on the video/chat divider: keeps the chat and the
+    /// window's width, and sets the window's height so this video is 16:9.
+    /// Falls back to moving the divider when maximised / full screen.
+    void fitWindowToVideo(int attempt = 0, double share = 1.0);
     void showQualityMenu();
     void watchStreamStatus();
     void updateSubscriberState();

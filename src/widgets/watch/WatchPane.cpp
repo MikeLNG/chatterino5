@@ -35,6 +35,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
+#include <QScreen>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -263,8 +264,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , index_(index)
     , splitter_(new ChatSplitter(this,
                                  [this] {
-                                     this->chatCollapsed_ = false;
-                                     this->fitVideo();
+                                     this->fitWindowToVideo();
                                  }))
     , videoColumn_(new QWidget)
     , header_(new QWidget(this->videoColumn_))
@@ -462,6 +462,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
 
     this->splitter_->addWidget(this->videoColumn_);
     this->splitter_->addWidget(this->chat_);
+    this->videoColumn_->installEventFilter(this);
     // Channel info lives in the purple bar, so the chat needs no header.
     this->chat_->setHeaderVisible(false);
     // Without this the splitter stops at the width the message box and its
@@ -793,6 +794,11 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
     {
         Q_EMIT this->proxySettingsRequested();
         return true;
+    }
+    if (watched == this->videoColumn_ &&
+        (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+    {
+        Q_EMIT this->videoGeometryChanged();
     }
     if (watched == this->video_)
     {
@@ -1662,6 +1668,73 @@ void WatchPane::applySizes()
         std::swap(sizes[0], sizes[1]);
     }
     this->splitter_->setSizes(sizes);
+}
+
+int WatchPane::videoRightInWindow() const
+{
+    if (!this->isVisible())
+    {
+        return 0;
+    }
+    return this->videoColumn_
+        ->mapTo(this->window(), QPoint(this->videoColumn_->width(), 0))
+        .x();
+}
+
+void WatchPane::fitWindowToVideo(int attempt, double share)
+{
+    auto *win = this->window();
+    const bool canResize = win != nullptr && !win->isMaximized() &&
+                           !win->isFullScreen() && attempt < 5;
+    if (!canResize)
+    {
+        if (attempt == 0)
+        {
+            // Can't change the window: move the divider instead.
+            this->chatCollapsed_ = false;
+            this->fitVideo();
+        }
+        return;
+    }
+
+    // The chat keeps its size when the window changes.
+    this->chatCollapsed_ = false;
+    if (const int size = this->chatSize(); size > 0)
+    {
+        this->manualChatSize_ = size;
+    }
+
+    const int have = this->stack_->height();
+    const int need = this->videoColumn_->width() * 9 / 16;
+    const int missing = need - have;
+    if (std::abs(missing) <= 1)
+    {
+        return;
+    }
+
+    // With several rows, only part of the window's extra height reaches
+    // this pane (share); ask for that much more, and check again after.
+    int delta = int(std::lround(missing / std::max(0.1, share)));
+    const QRect frame = win->frameGeometry();
+    if (auto *screen = win->screen())
+    {
+        const QRect avail = screen->availableGeometry();
+        delta = std::min(delta, avail.bottom() - frame.bottom());
+    }
+    const int newHeight = std::max(win->minimumHeight(), win->height() + delta);
+    delta = newHeight - win->height();
+    if (delta == 0)
+    {
+        return;
+    }
+    win->resize(win->width(), newHeight);
+
+    // Let the splitters settle, then measure how much this pane gained.
+    QTimer::singleShot(80, this, [this, attempt, share, have, delta] {
+        const int gained = this->stack_->height() - have;
+        const double observed = double(gained) / double(delta);
+        this->fitWindowToVideo(attempt + 1, observed > 0.05 ? observed : share);
+    });
 }
 
 bool WatchPane::chatBelow() const

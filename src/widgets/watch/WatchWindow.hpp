@@ -59,6 +59,10 @@ private:
     /// Fits every divider. With keepManual (window resized), dividers you
     /// dragged keep their sizes.
     void fitAll(bool keepManual = false);
+    /// Keeps the title bar's buttons above the videos, not over a chat on
+    /// the right.
+    void updateTitleSpacer();
+    void scheduleTitleSpacer();
     /// Puts one divider back where the layout has it (equal shares, or the
     /// wide row's height in Triple).
     void resetSplitter(QSplitter *splitter);
@@ -81,6 +85,8 @@ private:
     QList<WatchPane *> panes_;
     QWidget *area_;
     QSplitter *root_ = nullptr;
+    QWidget *titleSpacer_ = nullptr;
+    bool titleSpacerPending_ = false;
     // Controls live in the title bar (Windows custom frame) or, without a
     // custom frame, in a toolbar row.
     std::function<void(const QString &)> setLayoutText_;

@@ -170,6 +170,10 @@ WatchWindow::WatchWindow()
             return label;
         };
 
+        // Gap between the labels and minimise / maximise / close: as wide as
+        // a chat on the right, so the labels stay above the video.
+        this->titleSpacer_ = this->addTitleBarSpacer();
+
         addLabel("⛶ Full screen", "Full screen (F11)\n" + hintText, [this] {
             this->toggleFullscreen();
         });
@@ -421,6 +425,9 @@ WatchPane *WatchWindow::pane(int index)
     while (this->panes_.size() <= index)
     {
         auto *p = new WatchPane(static_cast<int>(this->panes_.size()));
+        QObject::connect(p, &WatchPane::videoGeometryChanged, this, [this] {
+            this->scheduleTitleSpacer();
+        });
         QObject::connect(p, &WatchPane::activated, this, [this](int i) {
             this->setActivePane(i);
         });
@@ -652,6 +659,46 @@ void WatchWindow::fitAll(bool keepManual)
     });
 }
 
+void WatchWindow::scheduleTitleSpacer()
+{
+    if (this->titleSpacer_ == nullptr || this->titleSpacerPending_)
+    {
+        return;
+    }
+    this->titleSpacerPending_ = true;
+    QTimer::singleShot(0, this, [this] {
+        this->titleSpacerPending_ = false;
+        this->updateTitleSpacer();
+    });
+}
+
+void WatchWindow::updateTitleSpacer()
+{
+    if (this->titleSpacer_ == nullptr)
+    {
+        return;
+    }
+    // Where the rightmost video ends; anything right of it is chat.
+    int videoRight = 0;
+    const int n = paneCount(this->layout_);
+    for (int i = 0; i < n && i < this->panes_.size(); i++)
+    {
+        videoRight =
+            std::max(videoRight, this->panes_[i]->videoRightInWindow());
+    }
+    // The spacer's right edge doesn't move (minimise / maximise / close sit
+    // there), so its width is what puts the labels' end at videoRight.
+    const int spacerRight =
+        this->titleSpacer_->mapTo(this, QPoint(this->titleSpacer_->width(), 0))
+            .x();
+    const int width =
+        videoRight > 0 ? std::max(0, spacerRight - videoRight) : 0;
+    if (width != this->titleSpacer_->width())
+    {
+        this->titleSpacer_->setFixedWidth(width);
+    }
+}
+
 void WatchWindow::resetSplitter(QSplitter *splitter)
 {
     if (splitter == nullptr || splitter->count() < 2)
@@ -872,6 +919,7 @@ void WatchWindow::resizeEvent(QResizeEvent *event)
     QTimer::singleShot(0, this, [this] {
         this->fitAll(true);
     });
+    this->scheduleTitleSpacer();
 }
 
 void WatchWindow::closeEvent(QCloseEvent *event)

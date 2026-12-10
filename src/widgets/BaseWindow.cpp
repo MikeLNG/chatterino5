@@ -723,6 +723,15 @@ void BaseWindow::appendTitlebarButton(Button *button)
     this->ui_.titlebarBox->insertWidget(1, button);
 }
 
+QWidget *BaseWindow::addTitleBarSpacer()
+{
+    auto *spacer = new QWidget;
+    spacer->setFixedWidth(0);
+    spacer->setAttribute(Qt::WA_TransparentForMouseEvents);
+    this->ui_.titlebarBox->insertWidget(1, spacer);
+    return spacer;
+}
+
 LabelButton *BaseWindow::addTitleBarLabel(std::function<void()> onClicked)
 {
     auto *button = new LabelButton;
