@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 
 namespace chatterino::watch {
 
@@ -90,8 +91,10 @@ constexpr int SNAP_DISTANCE = 12;
 class ChatSplitterHandle : public QSplitterHandle
 {
 public:
-    ChatSplitterHandle(Qt::Orientation o, QSplitter *parent)
+    ChatSplitterHandle(Qt::Orientation o, QSplitter *parent,
+                       std::function<void()> onReset)
         : QSplitterHandle(o, parent)
+        , onReset_(std::move(onReset))
     {
     }
 
@@ -164,12 +167,25 @@ protected:
         event->accept();
     }
 
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        // Back to the 16:9 fit.
+        if (event->button() == Qt::LeftButton && this->onReset_)
+        {
+            this->onReset_();
+            event->accept();
+            return;
+        }
+        QSplitterHandle::mouseDoubleClickEvent(event);
+    }
+
 private:
     int pick(const QPoint &p) const
     {
         return this->orientation() == Qt::Horizontal ? p.x() : p.y();
     }
 
+    std::function<void()> onReset_;
     bool rightDrag_ = false;
     bool snapped_ = false;
     int offset_ = 0;
@@ -178,16 +194,21 @@ private:
 class ChatSplitter : public QSplitter
 {
 public:
-    explicit ChatSplitter(QWidget *parent)
+    ChatSplitter(QWidget *parent, std::function<void()> onReset)
         : QSplitter(parent)
+        , onReset_(std::move(onReset))
     {
     }
 
 protected:
     QSplitterHandle *createHandle() override
     {
-        return new ChatSplitterHandle(this->orientation(), this);
+        return new ChatSplitterHandle(this->orientation(), this,
+                                      this->onReset_);
     }
+
+private:
+    std::function<void()> onReset_;
 };
 
 QList<WatchPane *> &allPanes()
@@ -230,7 +251,11 @@ PaneConfig PaneConfig::fromJson(const QJsonObject &obj)
 WatchPane::WatchPane(int index, QWidget *parent)
     : QWidget(parent)
     , index_(index)
-    , splitter_(new ChatSplitter(this))
+    , splitter_(new ChatSplitter(this,
+                                 [this] {
+                                     this->chatCollapsed_ = false;
+                                     this->fitVideo();
+                                 }))
     , videoColumn_(new QWidget)
     , header_(new QWidget(this->videoColumn_))
     , channelButton_(makeButton(this->header_, {}, "Change channel"))
@@ -263,6 +288,11 @@ WatchPane::WatchPane(int index, QWidget *parent)
         const auto i = this->splitter_->indexOf(this->chat_);
         this->chatCollapsed_ = i >= 0 && i < sizes.size() && sizes[i] == 0;
         this->snapChatDivider();
+        // From now on a window resize keeps this chat size.
+        if (const int size = this->chatSize(); size > 0)
+        {
+            this->manualChatSize_ = size;
+        }
     });
     this->splitter_->setHandleWidth(4);
 
@@ -1372,6 +1402,17 @@ QList<int> WatchPane::fitSizes() const
 
 void WatchPane::fitVideo()
 {
+    this->manualChatSize_ = -1;
+    this->applySizes();
+}
+
+void WatchPane::refit()
+{
+    this->applySizes();
+}
+
+void WatchPane::applySizes()
+{
     const int w = this->splitter_->width();
     const int h = this->splitter_->height();
     if (w <= 0 || h <= 0)
@@ -1379,20 +1420,28 @@ void WatchPane::fitVideo()
         return;
     }
 
+    const int total = this->placement_ == ChatPlacement::Below ? h : w;
     QList<int> sizes;
     if (this->chatCollapsed_)
     {
         // Keep the chat hidden if it was dragged away.
-        const int total = this->placement_ == ChatPlacement::Below ? h : w;
         sizes = {total, 0};
-        if (this->placement_ == ChatPlacement::Left)
-        {
-            std::swap(sizes[0], sizes[1]);
-        }
+    }
+    else if (this->manualChatSize_ > 0)
+    {
+        // Your chat size; the video takes whatever the window gained/lost.
+        const int chat =
+            std::clamp(this->manualChatSize_, 60, std::max(60, total - 90));
+        sizes = {total - chat, chat};
     }
     else
     {
-        sizes = this->fitSizes();
+        this->splitter_->setSizes(this->fitSizes());
+        return;
+    }
+    if (this->placement_ == ChatPlacement::Left)
+    {
+        std::swap(sizes[0], sizes[1]);
     }
     this->splitter_->setSizes(sizes);
 }

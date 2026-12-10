@@ -73,7 +73,11 @@ public:
     void setChatPlacement(ChatPlacement placement);
     ChatPlacement chatPlacement() const;
     /// Sizes video and chat so the video is exactly 16:9.
+    /// Back to the 16:9 fit (forgets a chat size you dragged).
     void fitVideo();
+    /// After the window resized: keeps a chat size you dragged, otherwise
+    /// fits 16:9 again.
+    void refit();
     /// The chat's current height (chat below) or width (chat beside), or -1
     /// while it's hidden.
     int chatSize() const;
@@ -117,6 +121,7 @@ private:
     void updatePlayButton();
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
     QList<int> fitSizes() const;
+    void applySizes();
     /// While dragging the video/chat divider: lock onto another chat's size
     /// or the 16:9 fit when within reach.
     void snapChatDivider();
@@ -140,6 +145,8 @@ private:
     ChatPlacement placement_ = ChatPlacement::Below;
     bool active_ = false;
     bool chatCollapsed_ = false;
+    /// The chat size you dragged the divider to; -1 = follow the 16:9 fit.
+    int manualChatSize_ = -1;
     bool paused_ = false;
 
     QSplitter *splitter_;

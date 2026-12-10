@@ -56,7 +56,9 @@ protected:
 private:
     WatchPane *pane(int index);
     void rebuildLayout();
-    void fitAll();
+    /// Fits every divider. With keepManual (window resized), dividers you
+    /// dragged keep their sizes.
+    void fitAll(bool keepManual = false);
     /// Puts one divider back where the layout has it (equal shares, or the
     /// wide row's height in Triple).
     void resetSplitter(QSplitter *splitter);

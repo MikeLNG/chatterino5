@@ -124,7 +124,12 @@ with 720px of chat under it.
 - A video/chat divider snaps (turns purple) when its chat gets within 12 px
   of another stream's chat size (chats on the same kind of side) or of its
   own 16:9 fit. Drag it with the **right** mouse button, or hold Shift, to
-  move it freely without snapping.
+  move it freely without snapping. Double-click it to go back to the 16:9
+  fit.
+- Resizing the window re-fits the videos to 16:9, except dividers you've
+  dragged: a chat keeps its size (the video takes the difference) and a
+  divider between streams keeps its proportions. Changing the layout, ⋯ →
+  Fit video, or a double-click on the divider fits again.
 
 ## Quality
 

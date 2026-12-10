@@ -122,6 +122,10 @@ QSplitter *makeSplitter(Qt::Orientation o,
     auto *s = new StreamSplitter(o, std::move(onReset));
     s->setChildrenCollapsible(false);
     s->setHandleWidth(8);
+    // Dragged by hand: window resizes keep its proportions.
+    QObject::connect(s, &QSplitter::splitterMoved, s, [s] {
+        s->setProperty("manual", true);
+    });
     return s;
 }
 
@@ -606,26 +610,41 @@ void WatchWindow::rebuildLayout()
     });
 }
 
-void WatchWindow::fitAll()
+void WatchWindow::fitAll(bool keepManual)
 {
     if (this->root_ == nullptr)
     {
         return;
     }
 
-    this->resetSplitter(this->root_);
+    // A divider between streams you dragged scales with the window instead
+    // (QSplitter keeps the proportions).
+    auto fit = [&](QSplitter *s) {
+        if (!keepManual || !s->property("manual").toBool())
+        {
+            this->resetSplitter(s);
+        }
+    };
+    fit(this->root_);
     for (auto *child : this->root_->findChildren<QSplitter *>(
              QString(), Qt::FindDirectChildrenOnly))
     {
-        this->resetSplitter(child);
+        fit(child);
     }
 
     // Let the splitters apply, then make every video 16:9.
-    QTimer::singleShot(0, this, [this] {
+    QTimer::singleShot(0, this, [this, keepManual] {
         const int n = paneCount(this->layout_);
         for (int i = 0; i < n && i < this->panes_.size(); i++)
         {
-            this->panes_[i]->fitVideo();
+            if (keepManual)
+            {
+                this->panes_[i]->refit();
+            }
+            else
+            {
+                this->panes_[i]->fitVideo();
+            }
         }
     });
 }
@@ -636,6 +655,7 @@ void WatchWindow::resetSplitter(QSplitter *splitter)
     {
         return;
     }
+    splitter->setProperty("manual", false);
 
     const int w = splitter->width();
     const int h = splitter->height();
@@ -846,7 +866,7 @@ void WatchWindow::resizeEvent(QResizeEvent *event)
 {
     BaseWindow::resizeEvent(event);
     QTimer::singleShot(0, this, [this] {
-        this->fitAll();
+        this->fitAll(true);
     });
 }
 
