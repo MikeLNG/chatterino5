@@ -34,6 +34,9 @@ public:
     /// Seconds between what's playing and the newest video already
     /// downloaded (the live edge, for a live stream). -1 if unknown.
     double behindLive() const;
+    /// The play position and the end of what's downloaded, in the stream's
+    /// own timeline (seconds). False if not playing.
+    bool liveTimes(double &position, double &cacheEnd) const;
     /// Jumps to just before the newest downloaded video, without
     /// reconnecting. False if there's nothing to jump to.
     bool seekToLive();

@@ -117,6 +117,8 @@ private:
     /// Reads the playlist's timestamps to estimate the stream delay.
     void pollPlaylistEdge();
     void jumpToLive();
+    /// Shows the separators that sit between two visible items.
+    void updateSeparators();
 
     int index_;
     int paneCount_ = 1;
@@ -165,8 +167,13 @@ private:
     QTimer *edgeTimer_{};
     QNetworkAccessManager *nam_{};
     QString variantUrl_;
-    /// Seconds from the newest video Twitch has to now (-1 if unknown)
-    double edgeDelay_ = -1;
+    /// Maps the stream's timeline to real time: the wall clock (ms since
+    /// epoch) at stream time 0, from Twitch's segment timestamps. The median
+    /// of the last few measurements; empty until the first one.
+    QList<qint64> wallOffsets_;
+    qint64 wallOffset_ = 0;
+    /// Faint lines between the purple bar's items: (line, item it leads).
+    QList<QPair<QWidget *, QWidget *>> separators_;
     QElapsedTimer pausedFor_;
     bool failedWhilePaused_ = false;
 

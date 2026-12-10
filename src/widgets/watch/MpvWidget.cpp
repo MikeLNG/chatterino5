@@ -153,19 +153,24 @@ constexpr double LIVE_MARGIN = 1.5;
 
 }  // namespace
 
-double MpvWidget::behindLive() const
+bool MpvWidget::liveTimes(double &position, double &cacheEnd) const
 {
     const auto *api = mpvApi();
     if (api == nullptr || this->mpv_ == nullptr || api->getProperty == nullptr)
     {
-        return -1;
+        return false;
     }
-    double cacheEnd = 0;
+    return api->getProperty(this->mpv_, "time-pos", MPV_FORMAT_DOUBLE,
+                            &position) >= 0 &&
+           api->getProperty(this->mpv_, "demuxer-cache-time", MPV_FORMAT_DOUBLE,
+                            &cacheEnd) >= 0;
+}
+
+double MpvWidget::behindLive() const
+{
     double position = 0;
-    if (api->getProperty(this->mpv_, "demuxer-cache-time", MPV_FORMAT_DOUBLE,
-                         &cacheEnd) < 0 ||
-        api->getProperty(this->mpv_, "time-pos", MPV_FORMAT_DOUBLE, &position) <
-            0)
+    double cacheEnd = 0;
+    if (!this->liveTimes(position, cacheEnd))
     {
         return -1;
     }

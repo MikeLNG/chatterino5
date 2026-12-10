@@ -71,8 +71,9 @@ colours. The rest of the settings are plain Chatterino.
 
 - The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
   in the window's title bar.
-- Each stream's purple bar shows 🔴 uptime · viewers, the **channel**, the
-  category, then the playing quality and proxy. The stream title is off by
+- Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
+  viewers, the **channel**, the category, then the playing quality and
+  proxy, the Source menu and the buttons. Faint lines separate the items. The stream title is off by
   default (Settings → Chatterino5 → *Show the stream title*); hovering the
   bar shows it either way.
 - The chat has no header of its own; its actions are in the pane's
@@ -132,9 +133,11 @@ with 720px of chat under it.
   is instant (no reload): mpv keeps downloading while paused, so it skips to
   the newest part. After a very long pause (the buffer holds about a minute
   at 1080p) or a dropped connection it reopens the stream instead.
-- **⏱ latency button**, right after the uptime: your delay to the streamer,
-  like Twitch's "Latency to broadcaster" (an estimate from the timestamps
-  Twitch puts on the video, to about a second). Grey when you're at live;
+- **⏱ delay button**, first in the bar: your delay to the streamer in
+  seconds (e.g. `⏱ 4.82s`, updated four times a second), like Twitch's
+  "Latency to broadcaster". It's an estimate from the timestamps Twitch puts
+  on the video, good to a few tenths of a second; `⏱ …` means it's still
+  measuring. Grey when you're at live;
   orange once you're 3s or more behind (after pausing or buffering). Click
   it to jump to live, instantly. Hover for the breakdown. It never speeds
   playback up to catch up.

@@ -24,6 +24,7 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPainter>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -51,6 +52,28 @@ QToolButton *makeButton(QWidget *parent, const QString &text,
     b->setFocusPolicy(Qt::NoFocus);
     return b;
 }
+
+/// A faint vertical line between the purple bar's items.
+class BarSeparator : public QWidget
+{
+public:
+    explicit BarSeparator(QWidget *parent)
+        : QWidget(parent)
+    {
+        this->setFixedWidth(11);
+        this->setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+
+protected:
+    void paintEvent(QPaintEvent * /*event*/) override
+    {
+        QPainter p(this);
+        p.setPen(QColor(255, 255, 255, 60));
+        const int x = this->width() / 2;
+        const int h = this->height();
+        p.drawLine(x, h * 3 / 10, x, h * 7 / 10);
+    }
+};
 
 QList<WatchPane *> &allPanes()
 {
@@ -165,19 +188,25 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->viewersLabel_ = new QLabel(this->header_);
     this->viewersLabel_->setStyleSheet("color: #d8d8e0;");
     this->viewersLabel_->setMinimumWidth(1);
-    hl->addWidget(this->liveLabel_);
+    // ⏱ delay │ 🔴 uptime │ viewers │ name │ category │ title … quality ·
+    // proxy │ Source ▾ │ ⏸ ⟳ 🔊 volume ⋯
+    this->latencyButton_->setMinimumWidth(
+        this->latencyButton_->fontMetrics().horizontalAdvance("⏱ 88.88s") + 12);
     hl->addWidget(this->latencyButton_);
-    hl->addWidget(this->viewersLabel_);
-    hl->addSpacing(4);
-    hl->addWidget(this->channelButton_);
-    hl->addSpacing(14);
-    hl->addWidget(this->categoryLabel_);
-    hl->addSpacing(14);
-    hl->addWidget(this->infoLabel_, 1);
-    hl->addSpacing(10);
-    hl->addWidget(this->statusLabel_);
-    hl->addWidget(this->qualityButton_);
-    hl->addWidget(this->pauseButton_);
+    auto addItem = [this, hl](QWidget *item, int stretch = 0) {
+        auto *line = new BarSeparator(this->header_);
+        hl->addWidget(line);
+        hl->addWidget(item, stretch);
+        this->separators_.append({line, item});
+    };
+    addItem(this->liveLabel_);
+    addItem(this->viewersLabel_);
+    addItem(this->channelButton_);
+    addItem(this->categoryLabel_);
+    addItem(this->infoLabel_, 1);
+    addItem(this->statusLabel_);
+    addItem(this->qualityButton_);
+    addItem(this->pauseButton_);
     hl->addWidget(this->reloadButton_);
     hl->addWidget(this->muteButton_);
     hl->addWidget(this->volumeSlider_);
@@ -246,7 +275,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     // playlist's timestamps) every few seconds.
     this->nam_ = new QNetworkAccessManager(this);
     this->latencyTimer_ = new QTimer(this);
-    this->latencyTimer_->setInterval(1000);
+    this->latencyTimer_->setInterval(250);
     QObject::connect(this->latencyTimer_, &QTimer::timeout, this, [this] {
         this->updateLatency();
     });
@@ -476,7 +505,7 @@ void WatchPane::updateStreamInfo()
             status->live ? QStringLiteral("🔴 %1").arg(status->uptime)
                          : QStringLiteral("offline"));
         this->viewersLabel_->setText(
-            status->live ? QStringLiteral("· %1 viewers")
+            status->live ? QStringLiteral("%1 viewers")
                                .arg(QLocale().toString(status->viewerCount))
                          : QString());
         this->categoryLabel_->setText(status->game);
@@ -504,6 +533,7 @@ void WatchPane::updateInfoElide()
     const auto width = this->infoLabel_->width();
     this->infoLabel_->setText(this->infoLabel_->fontMetrics().elidedText(
         this->infoText_, Qt::ElideRight, std::max(0, width)));
+    this->updateSeparators();
 }
 
 bool WatchPane::eventFilter(QObject *watched, QEvent *event)
@@ -667,8 +697,9 @@ void WatchPane::startPlayback()
     this->resolved_ = {};
     this->currentVariantName_.clear();
     this->variantUrl_.clear();
-    this->edgeDelay_ = -1;
+    this->wallOffsets_.clear();
     this->latencyButton_->hide();
+    this->updateSeparators();
     this->lastError_.clear();
 
     if (this->config_.channel.isEmpty())
@@ -760,7 +791,7 @@ void WatchPane::playSelectedVariant()
     if (this->variantUrl_ != variant->url)
     {
         this->variantUrl_ = variant->url;
-        this->edgeDelay_ = -1;
+        this->wallOffsets_.clear();
         QTimer::singleShot(3000, this, [this] {
             this->pollPlaylistEdge();
         });
@@ -773,34 +804,46 @@ void WatchPane::updateLatency()
 {
     const bool playing = this->stack_->currentWidget() == this->video_ &&
                          !this->variantUrl_.isEmpty();
-    const double behind = playing ? this->video_->behindLive() : -1;
-    if (behind < 0)
+    double position = 0;
+    double cacheEnd = 0;
+    if (!playing || !this->video_->liveTimes(position, cacheEnd))
     {
-        this->latencyButton_->hide();
+        if (!this->latencyButton_->isHidden())
+        {
+            this->latencyButton_->hide();
+            this->updateSeparators();
+        }
         return;
     }
 
+    const double behind = std::max(0.0, cacheEnd - position);
     const double extra = std::max(0.0, behind - LIVE_MARGIN);
     const bool drifted = extra > DRIFT_SECONDS;
-    QString text;
-    QString tooltip;
-    if (this->edgeDelay_ >= 0)
+
+    QString text = QStringLiteral("⏱ …");
+    QString tooltip = QStringLiteral("Measuring the delay…");
+    if (!this->wallOffsets_.isEmpty())
     {
-        const double total = this->edgeDelay_ + behind;
-        text = QStringLiteral("⏱ ~%1s").arg(qRound(total));
-        tooltip = QStringLiteral("Latency to streamer ~%1s (%2s behind live + "
-                                 "~%3s stream delay)")
-                      .arg(qRound(total))
-                      .arg(qRound(extra))
-                      .arg(qRound(this->edgeDelay_ + LIVE_MARGIN));
-    }
-    else
-    {
-        text = drifted ? QStringLiteral("⏱ %1s behind").arg(qRound(extra))
-                       : QStringLiteral("⏱ live");
-        tooltip = QStringLiteral("%1s behind live (stream delay not known "
-                                 "yet)")
-                      .arg(qRound(extra));
+        // The real time the frame on screen was made, from Twitch's segment
+        // timestamps, against your clock.
+        const double latency = (QDateTime::currentMSecsSinceEpoch() -
+                                (this->wallOffset_ + qint64(position * 1000))) /
+                               1000.0;
+        if (latency > -2 && latency < 600)
+        {
+            text =
+                QStringLiteral("⏱ %1s").arg(std::max(0.0, latency), 0, 'f', 2);
+            tooltip = QStringLiteral("Delay to the streamer: %1s\n%2s "
+                                     "behind the newest video downloaded")
+                          .arg(std::max(0.0, latency), 0, 'f', 2)
+                          .arg(behind, 0, 'f', 2);
+        }
+        else
+        {
+            text = QStringLiteral("⏱ ?");
+            tooltip = QStringLiteral("Can't measure the delay: your PC's "
+                                     "clock looks wrong");
+        }
     }
     tooltip += drifted ? QStringLiteral("\nClick to jump to live")
                        : QStringLiteral("\nAt live");
@@ -809,17 +852,43 @@ void WatchPane::updateLatency()
     {
         this->latencyButton_->setText(text);
     }
-    this->latencyButton_->setToolTip(tooltip);
+    if (this->latencyButton_->toolTip() != tooltip)
+    {
+        this->latencyButton_->setToolTip(tooltip);
+    }
     const auto style =
         drifted ? QStringLiteral("color: #ffa94d; font-weight: bold;")
                 : QStringLiteral("color: #b8b8c4;");
     if (this->latencyButton_->styleSheet() != style)
     {
         this->latencyButton_->setStyleSheet(style);
+        this->latencyButton_->setCursor(drifted ? Qt::PointingHandCursor
+                                                : Qt::ArrowCursor);
     }
-    this->latencyButton_->setCursor(drifted ? Qt::PointingHandCursor
-                                            : Qt::ArrowCursor);
-    this->latencyButton_->show();
+    if (this->latencyButton_->isHidden())
+    {
+        this->latencyButton_->show();
+        this->updateSeparators();
+    }
+}
+
+void WatchPane::updateSeparators()
+{
+    bool anyBefore = !this->latencyButton_->isHidden();
+    for (const auto &[line, item] : this->separators_)
+    {
+        bool shown = !item->isHidden();
+        if (item == this->infoLabel_)
+        {
+            shown = shown && !this->infoText_.isEmpty();
+        }
+        else if (auto *label = qobject_cast<QLabel *>(item))
+        {
+            shown = shown && !label->text().isEmpty();
+        }
+        line->setVisible(shown && anyBefore);
+        anyBefore = anyBefore || shown;
+    }
 }
 
 void WatchPane::jumpToLive()
@@ -904,12 +973,26 @@ void WatchPane::pollPlaylistEdge()
         {
             return;
         }
-        const double delay =
-            newest.msecsTo(QDateTime::currentDateTimeUtc()) / 1000.0 -
-            newestDuration;
-        // A wildly wrong clock gives nonsense; show "behind live" instead.
-        this->edgeDelay_ =
-            delay > -2 && delay < 120 ? std::max(0.0, delay) : -1;
+        // The newest segment's end is the newest video there is; when mpv
+        // has it, its end in the stream's timeline is the buffer's end.
+        double position = 0;
+        double cacheEnd = 0;
+        if (!this->video_->liveTimes(position, cacheEnd) || cacheEnd <= 0)
+        {
+            return;
+        }
+        const qint64 edgeEnd =
+            newest.toMSecsSinceEpoch() + qint64(newestDuration * 1000);
+        this->wallOffsets_.append(edgeEnd - qint64(cacheEnd * 1000));
+        while (this->wallOffsets_.size() > 7)
+        {
+            this->wallOffsets_.removeFirst();
+        }
+        // The median shrugs off a poll that caught a segment mpv hadn't
+        // downloaded yet.
+        auto sorted = this->wallOffsets_;
+        std::sort(sorted.begin(), sorted.end());
+        this->wallOffset_ = sorted.at(sorted.size() / 2);
         this->updateLatency();
     });
 }
@@ -940,6 +1023,7 @@ void WatchPane::updateHeader()
                 .arg(this->currentVariantName_,
                      this->sources_.at(this->sourceIndex_).label));
     }
+    this->updateSeparators();
 }
 
 void WatchPane::updateMuteButton()
