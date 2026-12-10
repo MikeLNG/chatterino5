@@ -25,6 +25,7 @@
 #include <QScreen>
 #include <QWindow>
 
+#include <algorithm>
 #include <functional>
 
 #ifdef Q_OS_MACOS
@@ -1263,7 +1264,9 @@ bool BaseWindow::handleSIZE(MSG *msg)
 bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
 {
 #ifdef USEWINSDK
-    const LONG borderWidth = 8;  // in device independent pixels
+    // in device independent pixels; corners keep a bigger grab area
+    const LONG borderWidth = this->resizeBorderWidth_;
+    const LONG cornerWidth = std::max<LONG>(8, borderWidth);
 
     auto rect = this->rect();
 
@@ -1314,26 +1317,26 @@ bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
         if (resizeWidth && resizeHeight)
         {
             // bottom left corner
-            if (x >= rect.left() && x < rect.left() + borderWidth &&
-                y < rect.bottom() && y >= rect.bottom() - borderWidth)
+            if (x >= rect.left() && x < rect.left() + cornerWidth &&
+                y < rect.bottom() && y >= rect.bottom() - cornerWidth)
             {
                 *result = HTBOTTOMLEFT;
             }
             // bottom right corner
-            if (x < rect.right() && x >= rect.right() - borderWidth &&
-                y < rect.bottom() && y >= rect.bottom() - borderWidth)
+            if (x < rect.right() && x >= rect.right() - cornerWidth &&
+                y < rect.bottom() && y >= rect.bottom() - cornerWidth)
             {
                 *result = HTBOTTOMRIGHT;
             }
             // top left corner
-            if (x >= rect.left() && x < rect.left() + borderWidth &&
-                y >= rect.top() && y < rect.top() + borderWidth)
+            if (x >= rect.left() && x < rect.left() + cornerWidth &&
+                y >= rect.top() && y < rect.top() + cornerWidth)
             {
                 *result = HTTOPLEFT;
             }
             // top right corner
-            if (x < rect.right() && x >= rect.right() - borderWidth &&
-                y >= rect.top() && y < rect.top() + borderWidth)
+            if (x < rect.right() && x >= rect.right() - cornerWidth &&
+                y >= rect.top() && y < rect.top() + cornerWidth)
             {
                 *result = HTTOPRIGHT;
             }

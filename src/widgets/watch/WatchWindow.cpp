@@ -146,6 +146,9 @@ WatchWindow::WatchWindow()
     , area_(new QWidget)
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
+    // A thin resize edge, so the player bar's buttons near the bottom
+    // don't turn into a resize grip.
+    this->setResizeBorderWidth(4);
     this->setWindowTitle("Chatterino - Watch");
 
     const QString hintText =

@@ -110,6 +110,12 @@ Q_SIGNALS:
     void topMostChanged(bool topMost);
 
 protected:
+    /// Width of the edge strip that resizes the window (custom frame only).
+    void setResizeBorderWidth(int dips)
+    {
+        this->resizeBorderWidth_ = dips;
+    }
+
     enum class FocusOutAction : std::uint8_t {
         None,
         Hide,
@@ -181,6 +187,7 @@ private:
 
     bool enableCustomFrame_;
     bool frameless_;
+    int resizeBorderWidth_ = 8;
     bool shown_ = false;
     FlagsEnum<Flags> flags_;
     bool isTopMost_ = false;
