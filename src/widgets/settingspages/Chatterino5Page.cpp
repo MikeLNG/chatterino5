@@ -8,8 +8,11 @@
 #include "singletons/Settings.hpp"
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
+#include "widgets/watch/FollowingFeed.hpp"
 #include "widgets/watch/LayoutPicker.hpp"
+#include "widgets/watch/ProxyTable.hpp"
 #include "widgets/watch/WatchAuth.hpp"
+#include "widgets/watch/WatchPane.hpp"
 
 #include <QComboBox>
 #include <QFormLayout>
@@ -17,6 +20,9 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -61,6 +67,97 @@ Chatterino5Page::Chatterino5Page()
     this->setLayout(y);
 
     this->initLayout(*this->view);
+}
+
+void Chatterino5Page::showEvent(QShowEvent *event)
+{
+    SettingsPage::showEvent(event);
+    this->checkProxies();
+}
+
+void Chatterino5Page::scrollToProxies()
+{
+    QTimer::singleShot(50, this, [this] {
+        if (this->proxiesTitle_ == nullptr)
+        {
+            return;
+        }
+        for (QWidget *w = this->proxiesTitle_->parentWidget(); w != nullptr;
+             w = w->parentWidget())
+        {
+            if (auto *area = qobject_cast<QScrollArea *>(w))
+            {
+                const auto y =
+                    this->proxiesTitle_->mapTo(area->widget(), QPoint(0, 0))
+                        .y();
+                area->verticalScrollBar()->setValue(std::max(0, y - 10));
+                return;
+            }
+        }
+    });
+}
+
+void Chatterino5Page::checkProxies()
+{
+    if (this->playlistProxies_ == nullptr)
+    {
+        return;
+    }
+
+    QString channel;
+    QString why;
+    for (auto *pane : watch::WatchPane::all())
+    {
+        if (!pane->currentSourceLabel().isEmpty())
+        {
+            channel = pane->config().channel;
+            why = "you're watching it";
+            break;
+        }
+    }
+    auto &feed = watch::FollowingFeed::instance();
+    if (channel.isEmpty() && !feed.streams().isEmpty())
+    {
+        channel = feed.streams().first().login;
+        why = "your live follow with the most viewers";
+    }
+
+    if (channel.isEmpty())
+    {
+        if (feed.isLoggedIn() && !this->waitingForFollows_)
+        {
+            // Load the follows once, then try again.
+            this->waitingForFollows_ = true;
+            auto conn = std::make_shared<QMetaObject::Connection>();
+            *conn = QObject::connect(
+                &feed, &watch::FollowingFeed::updated, this, [this, conn] {
+                    if (watch::FollowingFeed::instance().isLoading())
+                    {
+                        return;
+                    }
+                    QObject::disconnect(*conn);
+                    this->checkProxies();
+                });
+            feed.refresh();
+            this->checkLabel_->setText("Finding a live channel to test with…");
+            return;
+        }
+        this->waitingForFollows_ = false;
+        this->checkLabel_->setText(
+            "No live channel to test with: start a stream in a Watch window, "
+            "or log in so your live follows can be used.");
+        this->playlistProxies_->refreshInUse();
+        this->httpProxies_->refreshInUse();
+        return;
+    }
+    this->waitingForFollows_ = false;
+
+    this->checkLabel_->setText(
+        QString("Testing with <b>%1</b> (%2). Re-checks every minute while "
+                "this page is open.")
+            .arg(channel, why));
+    this->playlistProxies_->check(channel);
+    this->httpProxies_->check(channel);
 }
 
 bool Chatterino5Page::filterElements(const QString &query)
@@ -202,7 +299,7 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
 
     // Proxies
     {
-        layout.addTitle("Proxies");
+        this->proxiesTitle_ = layout.addTitle("Proxies");
         layout.addDescription(
             "Streams load through these (the same ones Xtra uses), in order, "
             "falling back to the next one when a proxy fails.");
@@ -213,35 +310,51 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
             {.min = 500, .max = 30000, .singleStep = 500, .suffix = " ms"})
             ->addTo(layout, form);
 
-        auto addListEditor = [&](QStringSetting &setting,
-                                 const QString &description) {
-            layout.addDescription(description);
-            auto *edit = new QPlainTextEdit;
-            edit->setPlainText(setting.getValue());
-            edit->setMinimumHeight(140);
-            QObject::connect(edit, &QPlainTextEdit::textChanged, edit,
-                             [edit, &setting] {
-                                 setting.setValue(edit->toPlainText());
-                             });
-            layout.addWidget(edit);
-        };
+        // Live status of every proxy
+        {
+            auto *row = new QHBoxLayout;
+            this->checkLabel_ = new QLabel;
+            this->checkLabel_->setWordWrap(true);
+            auto *checkNow = new QPushButton("⟳ Check now");
+            QObject::connect(checkNow, &QPushButton::clicked, this, [this] {
+                this->checkProxies();
+            });
+            row->addWidget(this->checkLabel_, 1);
+            row->addWidget(checkNow);
+            layout.addLayout(row);
+
+            this->checkTimer_ = new QTimer(this);
+            this->checkTimer_->setInterval(60 * 1000);
+            QObject::connect(this->checkTimer_, &QTimer::timeout, this, [this] {
+                if (this->isVisible())
+                {
+                    this->checkProxies();
+                }
+            });
+            this->checkTimer_->start();
+        }
 
         SettingWidget::checkbox("Use custom playlist proxies",
                                 s.watchUseCustomProxies)
             ->addTo(layout);
-        addListEditor(
-            s.watchCustomProxies,
-            "Playlist proxies, one per line. $channel is replaced with the "
-            "channel name. Start a line with # to disable it; end it with "
-            "\" noparams\" to stop the playlist parameters being added.");
+        layout.addDescription(
+            "Playlist proxies, tried top to bottom. $channel is replaced with "
+            "the channel name; end a line with \" noparams\" to stop the "
+            "playlist parameters being added. Double-click a proxy to edit "
+            "it.");
+        this->playlistProxies_ = new watch::ProxyTable(
+            watch::ProxyTable::Kind::Playlist, s.watchCustomProxies);
+        layout.addWidget(this->playlistProxies_);
 
         SettingWidget::checkbox("Use HTTP proxies", s.watchUseStreamProxies)
             ->addTo(layout);
-        addListEditor(
-            s.watchStreamProxies,
-            "HTTP proxies, one per line: http://user:pass@host:port followed "
-            "by what to send through it, e.g. \"token,master,media\". "
-            "\"media\" makes mpv use the proxy for the whole stream.");
+        layout.addDescription(
+            "HTTP proxies: http://user:pass@host:port followed by what to "
+            "send through it, e.g. \"token,master,media\". \"media\" makes "
+            "mpv use the proxy for the whole stream.");
+        this->httpProxies_ = new watch::ProxyTable(
+            watch::ProxyTable::Kind::Http, s.watchStreamProxies);
+        layout.addWidget(this->httpProxies_);
 
         SettingWidget::checkbox(
             "Fall back to loading directly from Twitch if every proxy fails",

@@ -238,7 +238,7 @@ void SettingsDialog::addTabs()
 
     // clang-format off
     this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General);
-    this->addTab([]{return new Chatterino5Page;},      "Chatterino5",    ":/settings/externaltools.svg");
+    this->addTab([]{return new Chatterino5Page;},      "Chatterino5",    ":/settings/externaltools.svg", SettingsTabId::Chatterino5);
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts);
     this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/accounts.svg");
@@ -378,6 +378,17 @@ void SettingsDialog::showDialog(QWidget *parent,
             instance->selectTab(SettingsTabId::General);
         }
         break;
+
+        case SettingsDialogPreference::Chatterino5Proxies:
+            if (auto *tab = instance->tab(SettingsTabId::Chatterino5))
+            {
+                instance->selectTab(tab);
+                if (auto *page = dynamic_cast<Chatterino5Page *>(tab->page()))
+                {
+                    page->scrollToProxies();
+                }
+            }
+            break;
 
         case SettingsDialogPreference::About: {
             instance->selectTab(SettingsTabId::About);

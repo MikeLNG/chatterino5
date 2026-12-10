@@ -728,6 +728,8 @@ set(SOURCE_FILES
         widgets/watch/MpvLoader.hpp
         widgets/watch/MpvWidget.cpp
         widgets/watch/MpvWidget.hpp
+        widgets/watch/ProxyTable.cpp
+        widgets/watch/ProxyTable.hpp
         widgets/watch/StreamResolver.cpp
         widgets/watch/StreamResolver.hpp
         widgets/watch/WatchAuth.cpp

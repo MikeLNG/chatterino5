@@ -99,6 +99,43 @@ const QStringList &qualityNames()
     return names;
 }
 
+StreamSource customProxySource(QString line)
+{
+    line = line.trimmed();
+    StreamSource src;
+    src.kind = StreamSource::Kind::CustomProxy;
+    if (line.endsWith(" noparams"))
+    {
+        src.addQueryParams = false;
+        line.chop(QStringLiteral(" noparams").size());
+        line = line.trimmed();
+    }
+    src.customUrl = line;
+    src.label = hostOf(line);
+    return src;
+}
+
+StreamSource httpProxySource(QString line)
+{
+    auto parts = line.trimmed().split(' ', Qt::SkipEmptyParts);
+    StreamSource src;
+    src.kind = StreamSource::Kind::HttpProxy;
+    src.proxyUrl = parts.value(0);
+    if (!src.proxyUrl.contains("://"))
+    {
+        src.proxyUrl.prepend("http://");
+    }
+    if (parts.size() > 1)
+    {
+        auto flags = parts.value(1).toLower().split(',');
+        src.proxyToken = flags.contains("token");
+        src.proxyMaster = flags.contains("master");
+        src.proxyMedia = flags.contains("media");
+    }
+    src.label = QUrl(src.proxyUrl).host();
+    return src;
+}
+
 QList<StreamSource> buildStreamSources(const QString &channel)
 {
     auto *s = getSettings();
@@ -123,17 +160,7 @@ QList<StreamSource> buildStreamSources(const QString &channel)
                 continue;
             }
 
-            StreamSource src;
-            src.kind = StreamSource::Kind::CustomProxy;
-            if (line.endsWith(" noparams"))
-            {
-                src.addQueryParams = false;
-                line.chop(QStringLiteral(" noparams").size());
-                line = line.trimmed();
-            }
-            src.customUrl = line;
-            src.label = hostOf(line);
-            out.append(src);
+            out.append(customProxySource(line));
         }
     }
 
@@ -148,23 +175,7 @@ QList<StreamSource> buildStreamSources(const QString &channel)
                 continue;
             }
 
-            auto parts = line.split(' ', Qt::SkipEmptyParts);
-            StreamSource src;
-            src.kind = StreamSource::Kind::HttpProxy;
-            src.proxyUrl = parts.value(0);
-            if (!src.proxyUrl.contains("://"))
-            {
-                src.proxyUrl.prepend("http://");
-            }
-            if (parts.size() > 1)
-            {
-                auto flags = parts.value(1).toLower().split(',');
-                src.proxyToken = flags.contains("token");
-                src.proxyMaster = flags.contains("master");
-                src.proxyMedia = flags.contains("media");
-            }
-            src.label = QUrl(src.proxyUrl).host();
-            out.append(src);
+            out.append(httpProxySource(line));
         }
     }
 

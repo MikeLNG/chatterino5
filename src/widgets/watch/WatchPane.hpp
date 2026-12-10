@@ -75,6 +75,15 @@ public:
 
     void setActive(bool active);
 
+    /// Every pane in every Watch window.
+    static const QList<WatchPane *> &all();
+    /// The source playing now ("eu.luminous.dev", "direct", …), or empty.
+    QString currentSourceLabel() const;
+
+Q_SIGNALS:
+    /// The proxy name in the purple bar was clicked.
+    void proxySettingsRequested();
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 

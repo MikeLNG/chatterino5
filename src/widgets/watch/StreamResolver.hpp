@@ -61,6 +61,11 @@ struct ResolvedStream {
     QString mpvHttpProxy;
 };
 
+/// One line of the playlist-proxy list / HTTP-proxy list as a source (the
+/// line without a leading '#').
+StreamSource customProxySource(QString line);
+StreamSource httpProxySource(QString line);
+
 /// Builds the ordered source list from the Watch settings. Subscribed
 /// channels start with a logged-in direct source when there is a login.
 QList<StreamSource> buildStreamSources(const QString &channel);

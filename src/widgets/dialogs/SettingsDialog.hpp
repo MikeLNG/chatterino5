@@ -36,6 +36,8 @@ enum class SettingsDialogPreference {
     Highlights,
     ModerationActions,
     About,
+    /// The Chatterino5 page, scrolled to Proxies
+    Chatterino5Proxies,
 };
 
 class SettingsDialog : public BaseWindow

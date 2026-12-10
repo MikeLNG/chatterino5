@@ -7,6 +7,7 @@
 #include "singletons/Settings.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
+#include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/watch/FollowingView.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
@@ -339,6 +340,10 @@ WatchPane *WatchWindow::pane(int index)
         });
         QObject::connect(p, &WatchPane::addRequested, this, [this](int i) {
             this->addToPane(i);
+        });
+        QObject::connect(p, &WatchPane::proxySettingsRequested, this, [this] {
+            SettingsDialog::showDialog(
+                this, SettingsDialogPreference::Chatterino5Proxies);
         });
         QObject::connect(p, &WatchPane::swapRequested, this,
                          [this](int from, int to) {

@@ -52,6 +52,12 @@ QToolButton *makeButton(QWidget *parent, const QString &text,
     return b;
 }
 
+QList<WatchPane *> &allPanes()
+{
+    static QList<WatchPane *> panes;
+    return panes;
+}
+
 /// After a jump to live, this much is still buffered (see MpvWidget).
 constexpr double LIVE_MARGIN = 1.5;
 /// Behind live by more than this (past the margin) turns the ⏱ orange.
@@ -149,6 +155,11 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->volumeSlider_->setRange(0, 100);
     this->volumeSlider_->setFixedWidth(80);
     this->volumeSlider_->setFocusPolicy(Qt::NoFocus);
+    allPanes().append(this);
+    // The proxy name opens the proxy settings (with each proxy's status).
+    this->statusLabel_->setCursor(Qt::PointingHandCursor);
+    this->statusLabel_->setToolTip("Proxy settings and status");
+    this->statusLabel_->installEventFilter(this);
     this->latencyButton_ = makeButton(this->header_, {}, {});
     this->latencyButton_->hide();
     this->viewersLabel_ = new QLabel(this->header_);
@@ -354,7 +365,24 @@ WatchPane::WatchPane(int index, QWidget *parent)
 
 WatchPane::~WatchPane()
 {
+    allPanes().removeAll(this);
     this->resolver_->cancel();
+}
+
+const QList<WatchPane *> &WatchPane::all()
+{
+    return allPanes();
+}
+
+QString WatchPane::currentSourceLabel() const
+{
+    if (this->currentVariantName_.isEmpty() ||
+        this->sourceIndex_ >= this->sources_.size() ||
+        this->stack_->currentWidget() != this->video_)
+    {
+        return {};
+    }
+    return this->sources_.at(this->sourceIndex_).label;
 }
 
 int WatchPane::index() const
@@ -483,6 +511,12 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
     if (watched == this->infoLabel_ && event->type() == QEvent::Resize)
     {
         this->updateInfoElide();
+    }
+    if (watched == this->statusLabel_ &&
+        event->type() == QEvent::MouseButtonRelease)
+    {
+        Q_EMIT this->proxySettingsRequested();
+        return true;
     }
     if (watched == this->video_ && event->type() == QEvent::Resize)
     {

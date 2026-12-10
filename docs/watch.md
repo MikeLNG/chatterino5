@@ -184,13 +184,29 @@ font, and follows the colour picker as you drag.
 
 ## Proxies
 
-Settings → **Chatterino5** → Proxies.
+Settings → **Chatterino5** → Proxies, or click the proxy name
+(`1080p · via eu.luminous.dev`) in a pane's purple bar.
+
+Both proxy lists are tables: tick **On** to use a proxy, double-click to edit
+it, **+ Add** / **Remove**, and **↑ / ↓** to change the order they're tried.
+The **Status** column shows each one live:
+
+- `✓ 180 ms`: works (time to load a stream through it).
+- `✗ timeout` (or another error): broken right now.
+- `? says the channel is offline`: answered, but thinks the test channel
+  isn't live.
+- `▶ in use (a_seagull)`: a Watch pane is playing through it now.
+
+Proxies are tested when the page opens, every minute while it stays open,
+and on **⟳ Check now**, with a live channel: one you're watching, otherwise
+your live follow with the most viewers. Off proxies are tested too, so you
+can see whether one is worth turning on.
 
 Streams load from each source in order, moving on when one fails, like Xtra:
 
-1. **Playlist proxies** (on by default): one URL per line, `$channel` is
-   replaced with the channel name. Defaults are Xtra's luminous.dev and
-   cdn-perfprod.com list (EU on, NA/SA/AS disabled with `#`).
+1. **Playlist proxies** (on by default): `$channel` is replaced with the
+   channel name. Defaults are Xtra's luminous.dev and cdn-perfprod.com list
+   (EU on, NA/SA/AS off).
 2. **HTTP proxies** (off by default):
    `http://user:pass@host:port token,master,media`. `token` and `master`
    route the playback token / multivariant playlist through the proxy;

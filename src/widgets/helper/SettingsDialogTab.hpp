@@ -20,6 +20,7 @@ class SettingsDialog;
 enum class SettingsTabId {
     None,
     General,
+    Chatterino5,
     Accounts,
     Highlights,
     Moderation,

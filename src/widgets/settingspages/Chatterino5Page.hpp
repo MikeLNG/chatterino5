@@ -7,7 +7,14 @@
 #include "widgets/settingspages/GeneralPageView.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
 
+class QLabel;
+class QTimer;
+
 namespace chatterino {
+
+namespace watch {
+class ProxyTable;
+}  // namespace watch
 
 /// Everything Chatterino5 adds to Chatterino, in one place: the Following
 /// tab, the Watch window, ad-free subs, the player, proxies and colours.
@@ -18,10 +25,25 @@ public:
 
     bool filterElements(const QString &query) override;
 
+    /// Scrolls to the Proxies section (from the purple bar's proxy name).
+    void scrollToProxies();
+
+protected:
+    void showEvent(QShowEvent *event) override;
+
 private:
     void initLayout(GeneralPageView &layout);
+    /// Tests every proxy with a live channel: one you're watching, else your
+    /// follow with the most viewers.
+    void checkProxies();
 
     GeneralPageView *view{};
+    QWidget *proxiesTitle_{};
+    watch::ProxyTable *playlistProxies_{};
+    watch::ProxyTable *httpProxies_{};
+    QLabel *checkLabel_{};
+    QTimer *checkTimer_{};
+    bool waitingForFollows_ = false;
 };
 
 }  // namespace chatterino
