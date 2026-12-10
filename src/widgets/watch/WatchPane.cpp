@@ -637,9 +637,9 @@ WatchPane::WatchPane(int index, QWidget *parent)
 
 WatchPane::~WatchPane()
 {
-    // Before the video it records goes away.
-    delete this->diagnostics_;
-    this->diagnostics_ = nullptr;
+    // Before the video it records goes away. Closing the pane or the Watch
+    // window shows the log; quitting Chatterino doesn't.
+    this->setRecording(false, !isAppAboutToQuit());
     allPanes().removeAll(this);
     this->resolver_->cancel();
 }
@@ -1383,7 +1383,7 @@ void WatchPane::logEvent(const QString &text)
     }
 }
 
-void WatchPane::setRecording(bool recording)
+void WatchPane::setRecording(bool recording, bool reveal)
 {
     if (recording == (this->diagnostics_ != nullptr))
     {
@@ -1415,8 +1415,13 @@ void WatchPane::setRecording(bool recording)
     }
     else
     {
+        const QString file = this->diagnostics_->filePath();
         delete this->diagnostics_;
         this->diagnostics_ = nullptr;
+        if (reveal)
+        {
+            WatchDiagnostics::reveal(file);
+        }
         this->recLabel_->hide();
         this->markButton_->setEnabled(false);
         this->markButton_->setToolTip(

@@ -28,6 +28,9 @@ public:
 
     QString filePath() const;
 
+    /// Opens the folder in File Explorer with the file highlighted.
+    static void reveal(const QString &file);
+
     /// Writes a timestamped line.
     void event(const QString &text);
 

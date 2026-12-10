@@ -6,10 +6,14 @@
 #include "widgets/watch/MpvWidget.hpp"
 
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
+#include <QFileInfo>
+#include <QProcess>
 #include <QSysInfo>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -158,6 +162,22 @@ QString WatchDiagnostics::folder()
 {
     return QDir(getApp()->getPaths().settingsDirectory)
         .filePath("Watch diagnostics");
+}
+
+void WatchDiagnostics::reveal(const QString &file)
+{
+#ifdef Q_OS_WIN
+    QProcess explorer;
+    explorer.setProgram("explorer.exe");
+    explorer.setNativeArguments(
+        QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(file)));
+    if (explorer.startDetached())
+    {
+        return;
+    }
+#endif
+    QDesktopServices::openUrl(
+        QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
 }
 
 QString WatchDiagnostics::filePath() const

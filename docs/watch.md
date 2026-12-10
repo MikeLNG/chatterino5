@@ -260,7 +260,9 @@ libmpv, chat still works and the video panes explain what is missing.
 ## Diagnostics (stutters)
 
 - **⋯ → Record diagnostics** starts a log for that pane (● REC shows in its
-  purple bar); click it again to stop. **⋯ → Open diagnostics folder**
+  purple bar); click it again to stop, and File Explorer opens with the
+  log highlighted (also when you close the pane or the Watch window, not
+  when Chatterino quits). **⋯ → Open diagnostics folder**
   opens the logs (`Watch diagnostics` in Chatterino's settings folder).
 - Each second: buffer ahead, download speed, stream bitrate, frames shown
   vs the stream's fps, dropped frames (decoder / display), late frames,

@@ -121,7 +121,8 @@ private:
     /// jump to live, mute and reload come first.
     void showMenu(const QPoint &globalPos, bool quickControls);
     void updatePlayButton();
-    void setRecording(bool recording);
+    /// Stopping opens the log's folder unless reveal is false.
+    void setRecording(bool recording, bool reveal = true);
     /// Writes a line to the diagnostics log, if recording.
     void logEvent(const QString &text);
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
