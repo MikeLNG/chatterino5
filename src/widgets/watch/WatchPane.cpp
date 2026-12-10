@@ -183,6 +183,11 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->splitter_->addWidget(this->chat_);
     // Channel info lives in the purple bar, so the chat needs no header.
     this->chat_->setHeaderVisible(false);
+    // Without this the splitter stops at the width the message box and its
+    // buttons ask for, then snaps straight to hidden. A small explicit
+    // minimum lets the chat be dragged to any size in between (messages
+    // just wrap more).
+    this->chat_->setMinimumSize(60, 60);
     this->setChatPlacement(ChatPlacement::Below);
     this->setActive(false);
 
