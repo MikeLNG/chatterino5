@@ -31,6 +31,7 @@ class Split;
 namespace chatterino::watch {
 
 class PlayButton;
+class WatchDiagnostics;
 
 class MpvWidget;
 
@@ -120,6 +121,9 @@ private:
     /// jump to live, mute and reload come first.
     void showMenu(const QPoint &globalPos, bool quickControls);
     void updatePlayButton();
+    void setRecording(bool recording);
+    /// Writes a line to the diagnostics log, if recording.
+    void logEvent(const QString &text);
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
     QList<int> fitSizes() const;
     void applySizes();
@@ -172,6 +176,14 @@ private:
     QToolButton *fullscreenButton_{};
     /// Pulses "⏸ Paused" in the ⏱ button
     QVariantAnimation *pausedPulse_{};
+
+    // Diagnostics (⋯ → Record diagnostics)
+    WatchDiagnostics *diagnostics_{};
+    QLabel *recLabel_{};
+    /// ⚑: writes MARK into the log; greyed out while not recording
+    QToolButton *markButton_{};
+    /// How long the last playlist check took (ms), for the log
+    qint64 lastPlaylistMs_ = -1;
     QStackedWidget *stack_;
     MpvWidget *video_;
     QLabel *message_;

@@ -737,6 +737,8 @@ set(SOURCE_FILES
         widgets/watch/StreamResolver.hpp
         widgets/watch/WatchAuth.cpp
         widgets/watch/WatchAuth.hpp
+        widgets/watch/WatchDiagnostics.cpp
+        widgets/watch/WatchDiagnostics.hpp
         widgets/watch/WatchDialog.cpp
         widgets/watch/WatchDialog.hpp
         widgets/watch/WatchPane.cpp

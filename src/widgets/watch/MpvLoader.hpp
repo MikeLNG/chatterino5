@@ -23,6 +23,9 @@ struct MpvApi {
     decltype(&::mpv_set_property_string) setPropertyString = nullptr;
     decltype(&::mpv_set_property) setProperty = nullptr;
     decltype(&::mpv_get_property) getProperty = nullptr;
+    decltype(&::mpv_free) free = nullptr;
+    /// Optional (diagnostics): may be null on odd builds.
+    decltype(&::mpv_request_log_messages) requestLogMessages = nullptr;
     decltype(&::mpv_command) command = nullptr;
     decltype(&::mpv_command_async) commandAsync = nullptr;
     decltype(&::mpv_observe_property) observeProperty = nullptr;

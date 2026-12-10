@@ -154,6 +154,54 @@ constexpr double LIVE_MARGIN = 1.5;
 
 }  // namespace
 
+bool MpvWidget::doubleProperty(const char *name, double &value) const
+{
+    const auto *api = mpvApi();
+    return api != nullptr && this->mpv_ != nullptr &&
+           api->getProperty != nullptr &&
+           api->getProperty(this->mpv_, name, MPV_FORMAT_DOUBLE, &value) >= 0;
+}
+
+bool MpvWidget::intProperty(const char *name, qint64 &value) const
+{
+    const auto *api = mpvApi();
+    int64_t v = 0;
+    if (api == nullptr || this->mpv_ == nullptr ||
+        api->getProperty == nullptr ||
+        api->getProperty(this->mpv_, name, MPV_FORMAT_INT64, &v) < 0)
+    {
+        return false;
+    }
+    value = v;
+    return true;
+}
+
+QString MpvWidget::stringProperty(const char *name) const
+{
+    const auto *api = mpvApi();
+    char *v = nullptr;
+    if (api == nullptr || this->mpv_ == nullptr ||
+        api->getProperty == nullptr || api->free == nullptr ||
+        api->getProperty(this->mpv_, name, MPV_FORMAT_STRING, &v) < 0 ||
+        v == nullptr)
+    {
+        return {};
+    }
+    QString result = QString::fromUtf8(v);
+    api->free(v);
+    return result;
+}
+
+void MpvWidget::setLogMessages(bool enabled)
+{
+    const auto *api = mpvApi();
+    if (api != nullptr && this->mpv_ != nullptr &&
+        api->requestLogMessages != nullptr)
+    {
+        api->requestLogMessages(this->mpv_, enabled ? "warn" : "no");
+    }
+}
+
 bool MpvWidget::liveTimes(double &position, double &cacheEnd) const
 {
     const auto *api = mpvApi();
@@ -393,6 +441,20 @@ void MpvWidget::handleEvents()
                 {
                     Q_EMIT this->bufferingChanged(
                         *static_cast<int *>(prop->data) != 0);
+                }
+                break;
+            }
+
+            case MPV_EVENT_LOG_MESSAGE: {
+                const auto *msg =
+                    static_cast<mpv_event_log_message *>(event->data);
+                if (msg != nullptr)
+                {
+                    Q_EMIT this->logMessage(
+                        QString::fromUtf8(msg->level),
+                        QStringLiteral("[%1] %2").arg(
+                            QString::fromUtf8(msg->prefix),
+                            QString::fromUtf8(msg->text).trimmed()));
                 }
                 break;
             }

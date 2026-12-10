@@ -15,9 +15,13 @@
 #include "widgets/watch/MpvWidget.hpp"
 #include "widgets/watch/PlayButton.hpp"
 #include "widgets/watch/WatchAuth.hpp"
+#include "widgets/watch/WatchDiagnostics.hpp"
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QDesktopServices>
+#include <QDir>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QGuiApplication>
@@ -357,7 +361,24 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->categoryLabel_);
     addItem(this->infoLabel_, 1);
     addItem(this->statusLabel_);
-    addItem(this->moreButton_);
+    this->recLabel_ = new QLabel(this->header_);
+    this->recLabel_->setStyleSheet("color: #ff4d4d; font-weight: bold;");
+    this->recLabel_->setToolTip("Recording diagnostics (⋯ to stop)");
+    this->recLabel_->hide();
+    addItem(this->recLabel_);
+    this->markButton_ = makeButton(
+        this->header_, "⚑",
+        "Mark a stutter in the diagnostics log (start recording in ⋯)");
+    this->markButton_->setEnabled(false);
+    addItem(this->markButton_);
+    hl->addWidget(this->moreButton_);
+    QObject::connect(this->markButton_, &QToolButton::clicked, this, [this] {
+        this->logEvent(QStringLiteral("⚑ MARK (you saw a stutter)"));
+        this->markButton_->setText("⚑ marked");
+        QTimer::singleShot(1000, this->markButton_, [this] {
+            this->markButton_->setText("⚑");
+        });
+    });
 
     // Player bar under the video, like a normal video player:
     // ⏸ ⟳ ………… 🔊 volume │ Source ▾ ⛶
@@ -562,20 +583,25 @@ WatchPane::WatchPane(int index, QWidget *parent)
             Q_EMIT this->configChanged();
         });
     QObject::connect(this->video_, &MpvWidget::playbackStarted, this, [this] {
+        this->logEvent(QStringLiteral("Playback started"));
         this->showVideo();
         this->updateHeader();
     });
-    QObject::connect(this->video_, &MpvWidget::playbackFailed, this,
-                     [this](const QString &reason) {
-                         if (this->paused_)
-                         {
-                             // Reloaded at the live edge on play.
-                             this->failedWhilePaused_ = true;
-                             return;
-                         }
-                         this->sourceFailed(reason);
-                     });
+    QObject::connect(
+        this->video_, &MpvWidget::playbackFailed, this,
+        [this](const QString &reason) {
+            this->logEvent(QStringLiteral("Playback failed: %1").arg(reason));
+            if (this->paused_)
+            {
+                // Reloaded at the live edge on play.
+                this->failedWhilePaused_ = true;
+                return;
+            }
+            this->sourceFailed(reason);
+        });
     QObject::connect(this->video_, &MpvWidget::playbackEnded, this, [this] {
+        this->logEvent(
+            QStringLiteral("Stream ended (offline or proxy cut off)"));
         // A live stream "ends" when it goes offline or a proxy drops it.
         if (this->paused_)
         {
@@ -585,17 +611,20 @@ WatchPane::WatchPane(int index, QWidget *parent)
         this->statusLabel_->setText("Stream ended, reconnecting…");
         this->retryTimer_->start(ENDED_RETRY_MS);
     });
-    QObject::connect(this->video_, &MpvWidget::bufferingChanged, this,
-                     [this](bool buffering) {
-                         if (buffering)
-                         {
-                             this->statusLabel_->setText("Buffering…");
-                         }
-                         else
-                         {
-                             this->updateHeader();
-                         }
-                     });
+    QObject::connect(
+        this->video_, &MpvWidget::bufferingChanged, this,
+        [this](bool buffering) {
+            this->logEvent(buffering ? QStringLiteral("Buffering started")
+                                     : QStringLiteral("Buffering ended"));
+            if (buffering)
+            {
+                this->statusLabel_->setText("Buffering…");
+            }
+            else
+            {
+                this->updateHeader();
+            }
+        });
 
     this->retryTimer_->setSingleShot(true);
     QObject::connect(this->retryTimer_, &QTimer::timeout, this, [this] {
@@ -608,6 +637,9 @@ WatchPane::WatchPane(int index, QWidget *parent)
 
 WatchPane::~WatchPane()
 {
+    // Before the video it records goes away.
+    delete this->diagnostics_;
+    this->diagnostics_ = nullptr;
     allPanes().removeAll(this);
     this->resolver_->cancel();
 }
@@ -794,6 +826,7 @@ void WatchPane::setQuality(const QString &quality)
         return;
     }
     this->config_.quality = quality;
+    this->logEvent(QStringLiteral("Quality → %1").arg(quality));
     if (this->paneCount_ == 1)
     {
         // Single stream quality is remembered; multi-stream is per session.
@@ -827,6 +860,7 @@ void WatchPane::setVolume(int volume)
 
 void WatchPane::reload()
 {
+    this->logEvent(QStringLiteral("Reload"));
     this->startPlayback();
 }
 
@@ -844,6 +878,7 @@ void WatchPane::setPaused(bool paused)
         return;
     }
     this->paused_ = paused;
+    this->logEvent(paused ? QStringLiteral("Paused") : QStringLiteral("Play"));
     this->pauseButton_->setText(paused ? "▶" : "⏸");
     this->pauseButton_->setToolTip(paused ? "Play (jumps back to live)"
                                           : "Pause");
@@ -911,6 +946,7 @@ void WatchPane::updateSubscriberState()
 
 void WatchPane::startPlayback()
 {
+    this->logEvent(QStringLiteral("Opening %1").arg(this->config_.channel));
     this->retryTimer_->stop();
     if (this->paused_)
     {
@@ -996,6 +1032,7 @@ void WatchPane::tryCurrentSource()
 
 void WatchPane::sourceFailed(const QString &reason)
 {
+    this->logEvent(QStringLiteral("Source failed: %1").arg(reason));
     if (this->sourceIndex_ < this->sources_.size())
     {
         this->lastError_ = QStringLiteral("%1: %2").arg(
@@ -1158,9 +1195,12 @@ void WatchPane::jumpToLive()
         this->setPaused(false);  // resumes at live
         return;
     }
+    this->logEvent(QStringLiteral("Jump to live"));
     if (!this->video_->seekToLive())
     {
         // Nothing downloaded to jump into: reopen the rendition.
+        this->logEvent(
+            QStringLiteral("Nothing buffered to jump into: reopening"));
         this->playSelectedVariant();
     }
     this->updateLatency();
@@ -1195,66 +1235,82 @@ void WatchPane::pollPlaylistEdge()
     req.setTransferTimeout(5000);
     auto *reply = this->nam_->get(req);
     const auto url = this->variantUrl_;
-    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
-        reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError ||
-            url != this->variantUrl_)
-        {
-            return;
-        }
-        QDateTime pending;
-        QDateTime newest;
-        double duration = 0;
-        double newestDuration = 0;
-        const auto lines = QString::fromUtf8(reply->readAll()).split('\n');
-        for (auto line : lines)
-        {
-            line = line.trimmed();
-            if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
+    QElapsedTimer took;
+    took.start();
+    QObject::connect(
+        reply, &QNetworkReply::finished, this, [this, reply, url, took] {
+            reply->deleteLater();
+            this->lastPlaylistMs_ = took.elapsed();
+            if (reply->error() != QNetworkReply::NoError)
             {
-                pending =
-                    QDateTime::fromString(line.mid(25), Qt::ISODateWithMs);
+                this->logEvent(
+                    QStringLiteral("Playlist check failed after %1 ms: %2")
+                        .arg(this->lastPlaylistMs_)
+                        .arg(reply->errorString()));
             }
-            else if (line.startsWith("#EXTINF:"))
+            else if (this->lastPlaylistMs_ > 2000)
             {
-                duration = line.mid(8).section(',', 0, 0).toDouble();
+                this->logEvent(QStringLiteral("Slow playlist check: %1 ms")
+                                   .arg(this->lastPlaylistMs_));
             }
-            else if (!line.isEmpty() && !line.startsWith('#'))
+            if (reply->error() != QNetworkReply::NoError ||
+                url != this->variantUrl_)
             {
-                if (pending.isValid())
+                return;
+            }
+            QDateTime pending;
+            QDateTime newest;
+            double duration = 0;
+            double newestDuration = 0;
+            const auto lines = QString::fromUtf8(reply->readAll()).split('\n');
+            for (auto line : lines)
+            {
+                line = line.trimmed();
+                if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
                 {
-                    newest = pending;
-                    newestDuration = duration;
+                    pending =
+                        QDateTime::fromString(line.mid(25), Qt::ISODateWithMs);
                 }
-                pending = {};
+                else if (line.startsWith("#EXTINF:"))
+                {
+                    duration = line.mid(8).section(',', 0, 0).toDouble();
+                }
+                else if (!line.isEmpty() && !line.startsWith('#'))
+                {
+                    if (pending.isValid())
+                    {
+                        newest = pending;
+                        newestDuration = duration;
+                    }
+                    pending = {};
+                }
             }
-        }
-        if (!newest.isValid())
-        {
-            return;
-        }
-        // The newest segment's end is the newest video there is; when mpv
-        // has it, its end in the stream's timeline is the buffer's end.
-        double position = 0;
-        double cacheEnd = 0;
-        if (!this->video_->liveTimes(position, cacheEnd) || cacheEnd <= 0)
-        {
-            return;
-        }
-        const qint64 edgeEnd =
-            newest.toMSecsSinceEpoch() + qint64(newestDuration * 1000);
-        this->wallOffsets_.append(edgeEnd - qint64(cacheEnd * 1000));
-        while (this->wallOffsets_.size() > 7)
-        {
-            this->wallOffsets_.removeFirst();
-        }
-        // The median shrugs off a poll that caught a segment mpv hadn't
-        // downloaded yet.
-        auto sorted = this->wallOffsets_;
-        std::sort(sorted.begin(), sorted.end());
-        this->wallOffset_ = sorted.at(sorted.size() / 2);
-        this->updateLatency();
-    });
+            if (!newest.isValid())
+            {
+                return;
+            }
+            // The newest segment's end is the newest video there is; when mpv
+            // has it, its end in the stream's timeline is the buffer's end.
+            double position = 0;
+            double cacheEnd = 0;
+            if (!this->video_->liveTimes(position, cacheEnd) || cacheEnd <= 0)
+            {
+                return;
+            }
+            const qint64 edgeEnd =
+                newest.toMSecsSinceEpoch() + qint64(newestDuration * 1000);
+            this->wallOffsets_.append(edgeEnd - qint64(cacheEnd * 1000));
+            while (this->wallOffsets_.size() > 7)
+            {
+                this->wallOffsets_.removeFirst();
+            }
+            // The median shrugs off a poll that caught a segment mpv hadn't
+            // downloaded yet.
+            auto sorted = this->wallOffsets_;
+            std::sort(sorted.begin(), sorted.end());
+            this->wallOffset_ = sorted.at(sorted.size() / 2);
+            this->updateLatency();
+        });
 }
 
 void WatchPane::showMessage(const QString &text)
@@ -1317,6 +1373,56 @@ void WatchPane::showQualityMenu()
     }
     menu.exec(this->qualityButton_->mapToGlobal(
         this->qualityButton_->rect().bottomLeft()));
+}
+
+void WatchPane::logEvent(const QString &text)
+{
+    if (this->diagnostics_ != nullptr)
+    {
+        this->diagnostics_->event(text);
+    }
+}
+
+void WatchPane::setRecording(bool recording)
+{
+    if (recording == (this->diagnostics_ != nullptr))
+    {
+        return;
+    }
+    if (recording)
+    {
+        this->diagnostics_ =
+            new WatchDiagnostics(this->video_, this->config_.channel, this);
+        this->diagnostics_->context = [this] {
+            QString text = this->statusLabel_->text();
+            if (this->lastPlaylistMs_ >= 0)
+            {
+                text += QStringLiteral(" · playlist %1 ms")
+                            .arg(this->lastPlaylistMs_);
+            }
+            return text;
+        };
+        this->diagnostics_->event(
+            QStringLiteral("Recording started · %1 · volume %2%3")
+                .arg(this->config_.quality)
+                .arg(this->config_.volume)
+                .arg(this->config_.muted ? " (muted)" : ""));
+        this->recLabel_->setText("● REC");
+        this->recLabel_->show();
+        this->markButton_->setEnabled(true);
+        this->markButton_->setToolTip(
+            "Click when you see a stutter: writes MARK into the log");
+    }
+    else
+    {
+        delete this->diagnostics_;
+        this->diagnostics_ = nullptr;
+        this->recLabel_->hide();
+        this->markButton_->setEnabled(false);
+        this->markButton_->setToolTip(
+            "Mark a stutter in the diagnostics log (start recording in ⋯)");
+    }
+    this->updateSeparators();
 }
 
 void WatchPane::updatePlayButton()
@@ -1423,6 +1529,17 @@ void WatchPane::showMenu(const QPoint &globalPos, bool quickControls)
             this->reload();
         });
     }
+    menu.addSeparator();
+    auto *record = menu.addAction("Record diagnostics", this, [this] {
+        this->setRecording(this->diagnostics_ == nullptr);
+    });
+    record->setCheckable(true);
+    record->setChecked(this->diagnostics_ != nullptr);
+    menu.addAction("Open diagnostics folder", this, [] {
+        QDir().mkpath(WatchDiagnostics::folder());
+        QDesktopServices::openUrl(
+            QUrl::fromLocalFile(WatchDiagnostics::folder()));
+    });
     menu.addSeparator();
     menu.addAction("Full screen (double-click video)", this, [this] {
         Q_EMIT this->fullscreenRequested();

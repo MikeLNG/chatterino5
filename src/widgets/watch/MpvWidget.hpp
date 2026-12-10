@@ -41,6 +41,13 @@ public:
     /// reconnecting. False if there's nothing to jump to.
     bool seekToLive();
 
+    /// Reads an mpv property (diagnostics). False if unavailable.
+    bool doubleProperty(const char *name, double &value) const;
+    bool intProperty(const char *name, qint64 &value) const;
+    QString stringProperty(const char *name) const;
+    /// Forwards mpv's own warnings and errors as logMessage().
+    void setLogMessages(bool enabled);
+
 Q_SIGNALS:
     void playbackStarted();
     /// Playback failed (bad URL, proxy cut off, decoding error, ...)
@@ -52,6 +59,8 @@ Q_SIGNALS:
     void doubleClicked();
     void contextMenuRequested(const QPoint &globalPos);
     void wheelVolume(int delta);
+    /// mpv's own log line (warnings and errors, when enabled)
+    void logMessage(const QString &level, const QString &text);
 
 protected:
     void initializeGL() override;

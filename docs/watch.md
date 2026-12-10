@@ -256,3 +256,17 @@ The player is libmpv, loaded at runtime. Windows builds from CI ship
 `libmpv-2.dll` next to `chatterino.exe`. Elsewhere install libmpv
 (e.g. `libmpv2` on Debian/Ubuntu) or set its path in settings. Without
 libmpv, chat still works and the video panes explain what is missing.
+
+## Diagnostics (stutters)
+
+- **⋯ → Record diagnostics** starts a log for that pane (● REC shows in its
+  purple bar); click it again to stop. **⋯ → Open diagnostics folder**
+  opens the logs (`Watch diagnostics` in Chatterino's settings folder).
+- Each second: buffer ahead, download speed, stream bitrate, frames shown
+  vs the stream's fps, dropped frames (decoder / display), late frames,
+  A/V sync, hardware decoder, the app's CPU share, the quality and proxy,
+  and how long the last playlist check took. Plus a line for each event:
+  buffering, reloads, jumps to live, quality changes, proxy fallbacks,
+  mpv's own warnings, and "UI stalled N ms" when the app froze.
+- **⚑** (next to ⋯, only active while recording) writes MARK into the log:
+  click it when you see a stutter.

@@ -71,28 +71,31 @@ bool resolve(QLibrary &lib, T &target, const char *symbol, QString &error)
 
 bool resolveAll(QLibrary &lib, MpvApi &a, QString &e)
 {
-    return resolve(lib, a.create, "mpv_create", e) &&
-           resolve(lib, a.initialize, "mpv_initialize", e) &&
-           resolve(lib, a.terminateDestroy, "mpv_terminate_destroy", e) &&
-           resolve(lib, a.setOptionString, "mpv_set_option_string", e) &&
-           resolve(lib, a.setPropertyString, "mpv_set_property_string", e) &&
-           resolve(lib, a.setProperty, "mpv_set_property", e) &&
-           resolve(lib, a.getProperty, "mpv_get_property", e) &&
-           resolve(lib, a.command, "mpv_command", e) &&
-           resolve(lib, a.commandAsync, "mpv_command_async", e) &&
-           resolve(lib, a.observeProperty, "mpv_observe_property", e) &&
-           resolve(lib, a.waitEvent, "mpv_wait_event", e) &&
-           resolve(lib, a.setWakeupCallback, "mpv_set_wakeup_callback", e) &&
-           resolve(lib, a.errorString, "mpv_error_string", e) &&
-           resolve(lib, a.renderContextCreate, "mpv_render_context_create",
-                   e) &&
-           resolve(lib, a.renderContextRender, "mpv_render_context_render",
-                   e) &&
-           resolve(lib, a.renderContextSetUpdateCallback,
-                   "mpv_render_context_set_update_callback", e) &&
-           resolve(lib, a.renderContextUpdate, "mpv_render_context_update",
-                   e) &&
-           resolve(lib, a.renderContextFree, "mpv_render_context_free", e);
+    const bool ok =
+        resolve(lib, a.create, "mpv_create", e) &&
+        resolve(lib, a.initialize, "mpv_initialize", e) &&
+        resolve(lib, a.terminateDestroy, "mpv_terminate_destroy", e) &&
+        resolve(lib, a.setOptionString, "mpv_set_option_string", e) &&
+        resolve(lib, a.setPropertyString, "mpv_set_property_string", e) &&
+        resolve(lib, a.setProperty, "mpv_set_property", e) &&
+        resolve(lib, a.getProperty, "mpv_get_property", e) &&
+        resolve(lib, a.free, "mpv_free", e) &&
+        resolve(lib, a.command, "mpv_command", e) &&
+        resolve(lib, a.commandAsync, "mpv_command_async", e) &&
+        resolve(lib, a.observeProperty, "mpv_observe_property", e) &&
+        resolve(lib, a.waitEvent, "mpv_wait_event", e) &&
+        resolve(lib, a.setWakeupCallback, "mpv_set_wakeup_callback", e) &&
+        resolve(lib, a.errorString, "mpv_error_string", e) &&
+        resolve(lib, a.renderContextCreate, "mpv_render_context_create", e) &&
+        resolve(lib, a.renderContextRender, "mpv_render_context_render", e) &&
+        resolve(lib, a.renderContextSetUpdateCallback,
+                "mpv_render_context_set_update_callback", e) &&
+        resolve(lib, a.renderContextUpdate, "mpv_render_context_update", e) &&
+        resolve(lib, a.renderContextFree, "mpv_render_context_free", e);
+    // Optional: only used by diagnostics.
+    a.requestLogMessages = reinterpret_cast<decltype(a.requestLogMessages)>(
+        lib.resolve("mpv_request_log_messages"));
+    return ok;
 }
 
 void load()
