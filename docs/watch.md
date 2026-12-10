@@ -20,7 +20,7 @@ Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
 The first tab of the main window is **Following**: the channels you follow
 that are live, as thumbnail cards (uptime, viewers, avatar, name, title,
-category), newest stream first. It can't be closed, renamed, moved or popped
+category), favourites first, then by most viewers. It can't be closed, renamed, moved or popped
 out, and it isn't saved with your tabs. It refreshes every minute while it's
 on screen; **⟳ Refresh** does it now. It needs Chatterino to be logged in to
 Twitch.
@@ -45,7 +45,15 @@ Twitch.
 - **▦ Following** in a Watch window's title bar opens the same grid in its
   own window.
 
-**Default layout**: Settings → External tools → Watch → *Default layout*,
+**Favourites** (like Xtra5s): right-click a card → **★ Favourite**. Live
+favourites get their own **★ Favourites** section at the top, with a gold ★
+on their cards; everyone else follows under **Everyone else**. Both are
+sorted by most viewers. Right-click → **☆ Unfavourite** removes one, or edit
+the list in Settings → Chatterino5.
+
+Chatterino opens on the Following tab (turn off in Settings → Chatterino5).
+
+**Default layout**: Settings → Chatterino5 → *Default layout*,
 or tick **Make this layout my default** in the Watch dialog. It starts as
 1 stream with chat below.
 
@@ -53,12 +61,20 @@ Chatterino's own **Followed channels** list (the popup with search and
 offline channels) is still there; the Following tab is the thumbnail view
 for jumping into streams.
 
+## Settings
+
+Everything Chatterino5 adds is on its own **Chatterino5** page in Settings:
+Following tab, Watch window, ad-free subs, player (libmpv), proxies and
+colours. The rest of the settings are plain Chatterino.
+
 ## The bars
 
 - The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
   in the window's title bar.
-- Each stream's purple bar shows the channel, 🔴 uptime, viewers, category
-  and title (hover for the full title), then the playing quality and proxy.
+- Each stream's purple bar shows 🔴 uptime · viewers, the **channel**, the
+  category, then the playing quality and proxy. The stream title is off by
+  default (Settings → Chatterino5 → *Show the stream title*); hovering the
+  bar shows it either way.
 - The chat has no header of its own; its actions are in the pane's
   **⋯ → Chat** menu: search, chatters, pop out, open in browser, moderation
   mode, reload emotes, clear, reconnect.
@@ -121,7 +137,7 @@ with 720px of chat under it.
 ## Colours (user colour groups)
 
 **🎨 Colours** in the Watch title bar (also 🎨 in the main window's title bar,
-and Settings → Highlights → Colours…) opens a panel that stays open beside the
+and Settings → Chatterino5 → Open Colours…) opens a panel that stays open beside the
 chat, like Xtra5s's "Chat colors".
 
 **Users tab**
@@ -159,7 +175,7 @@ font, and follows the colour picker as you drag.
 
 ## Proxies
 
-Settings → External tools → **Watch**.
+Settings → **Chatterino5** → Proxies.
 
 Streams load from each source in order, moving on when one fails, like Xtra:
 

@@ -55,6 +55,7 @@
 #include <QObject>
 #include <QPalette>
 #include <QStandardItemModel>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace chatterino {
@@ -88,6 +89,13 @@ Window::Window(WindowType type, QWidget *parent)
         auto *tab =
             this->notebook_->Notebook::addPage(following, "Following", false);
         tab->setPermanent(true);
+        if (getSettings()->watchStartOnFollowing)
+        {
+            // After the saved tabs are restored (which selects the last one).
+            QTimer::singleShot(0, this, [this, following] {
+                this->notebook_->select(following);
+            });
+        }
     }
 
     if (type == WindowType::Main)

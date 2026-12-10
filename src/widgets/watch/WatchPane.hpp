@@ -114,6 +114,9 @@ private:
     QWidget *videoColumn_;
     QWidget *header_;
     QToolButton *channelButton_;
+    QLabel *liveLabel_;
+    QLabel *categoryLabel_;
+    /// The stream title (if shown), elided, right next to the quality
     QLabel *infoLabel_;
     QLabel *statusLabel_;
     QToolButton *qualityButton_;
@@ -142,6 +145,7 @@ private:
     // Live info (uptime, viewers, category, title) for the purple bar
     std::shared_ptr<Channel> statusChannel_;
     pajlada::Signals::SignalHolder statusSignals_;
+    pajlada::Signals::SignalHolder settingSignals_;
     QString infoText_;
 };
 

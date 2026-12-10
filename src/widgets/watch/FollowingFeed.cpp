@@ -8,6 +8,7 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
+#include "singletons/Settings.hpp"
 
 #include <QCoreApplication>
 #include <QNetworkAccessManager>
@@ -36,6 +37,29 @@ QString thumbnailUrl(const LiveStream &s)
 }
 
 }  // namespace
+
+QStringList favouriteChannels()
+{
+    return getSettings()->watchFavourites.getValue().split(',',
+                                                           Qt::SkipEmptyParts);
+}
+
+bool isFavouriteChannel(const QString &login)
+{
+    return favouriteChannels().contains(login.toLower());
+}
+
+void setFavouriteChannel(const QString &login, bool favourite)
+{
+    auto list = favouriteChannels();
+    auto name = login.toLower();
+    list.removeAll(name);
+    if (favourite)
+    {
+        list.append(name);
+    }
+    getSettings()->watchFavourites = list.join(',');
+}
 
 // FollowingFeed
 
@@ -171,10 +195,10 @@ void FollowingFeed::refresh()
 
 void FollowingFeed::finish(QList<LiveStream> streams)
 {
-    // Newest streams first.
+    // Most viewers first (favourites are split out by the views).
     std::stable_sort(streams.begin(), streams.end(),
                      [](const LiveStream &a, const LiveStream &b) {
-                         return a.started > b.started;
+                         return a.viewers > b.viewers;
                      });
     this->streams_ = std::move(streams);
     this->loading_ = false;

@@ -32,6 +32,12 @@ struct LiveStream {
     QString thumbnailUrl;  // Twitch template with {width}x{height}
 };
 
+/// Favourite channels (logins, lower case): shown first in the Following
+/// tab, like Xtra5s.
+QStringList favouriteChannels();
+bool isFavouriteChannel(const QString &login);
+void setFavouriteChannel(const QString &login, bool favourite);
+
 /// The live channels you follow, shared by every Following view.
 /// Refreshes every minute while at least one view is on screen.
 class FollowingFeed : public QObject

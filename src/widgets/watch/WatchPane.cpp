@@ -81,6 +81,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , videoColumn_(new QWidget)
     , header_(new QWidget(this->videoColumn_))
     , channelButton_(makeButton(this->header_, {}, "Change channel"))
+    , liveLabel_(new QLabel(this->header_))
+    , categoryLabel_(new QLabel(this->header_))
     , infoLabel_(new QLabel(this->header_))
     , statusLabel_(new QLabel(this->header_))
     , qualityButton_(makeButton(this->header_, {}, "Quality"))
@@ -117,7 +119,17 @@ WatchPane::WatchPane(int index, QWidget *parent)
     hl->setContentsMargins(6, 0, 4, 0);
     hl->setSpacing(4);
     this->channelButton_->setStyleSheet("font-weight: bold;");
+    // Purple bar: 🔴 uptime · viewers, name, category, then the title (if
+    // shown) right next to the quality.
+    this->liveLabel_->setStyleSheet("color: #d8d8e0;");
+    this->liveLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
+    this->categoryLabel_->setStyleSheet("color: #d8d8e0;");
+    this->categoryLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
+    // Narrow panes clip these instead of refusing to shrink.
+    this->liveLabel_->setMinimumWidth(1);
+    this->categoryLabel_->setMinimumWidth(1);
     this->infoLabel_->setStyleSheet("color: #d8d8e0;");
+    this->infoLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     this->infoLabel_->setTextInteractionFlags(Qt::NoTextInteraction);
     this->infoLabel_->setMinimumWidth(0);
     this->infoLabel_->setSizePolicy(QSizePolicy::Ignored,
@@ -128,8 +140,14 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->volumeSlider_->setRange(0, 100);
     this->volumeSlider_->setFixedWidth(80);
     this->volumeSlider_->setFocusPolicy(Qt::NoFocus);
+    hl->addWidget(this->liveLabel_);
+    hl->addSpacing(4);
     hl->addWidget(this->channelButton_);
+    hl->addSpacing(14);
+    hl->addWidget(this->categoryLabel_);
+    hl->addSpacing(14);
     hl->addWidget(this->infoLabel_, 1);
+    hl->addSpacing(10);
     hl->addWidget(this->statusLabel_);
     hl->addWidget(this->qualityButton_);
     hl->addWidget(this->pauseButton_);
@@ -190,6 +208,12 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->chat_->setMinimumSize(60, 60);
     this->setChatPlacement(ChatPlacement::Below);
     this->setActive(false);
+
+    getSettings()->watchShowTitle.connect(
+        [this] {
+            this->updateStreamInfo();
+        },
+        this->settingSignals_, false);
 
     // Wiring
     QObject::connect(this->channelButton_, &QToolButton::clicked, this, [this] {
@@ -371,33 +395,24 @@ void WatchPane::updateStreamInfo()
     if (tc == nullptr)
     {
         this->infoText_.clear();
+        this->liveLabel_->clear();
+        this->categoryLabel_->clear();
         this->infoLabel_->setToolTip({});
         this->updateInfoElide();
         return;
     }
 
-    QStringList parts;
     QString tooltip;
     {
         auto status = tc->accessStreamStatus();
-        if (status->live)
-        {
-            parts << QStringLiteral("🔴 %1").arg(status->uptime);
-            parts << QStringLiteral("%1 viewers")
-                         .arg(QLocale().toString(status->viewerCount));
-        }
-        else
-        {
-            parts << QStringLiteral("offline");
-        }
-        if (!status->game.isEmpty())
-        {
-            parts << status->game;
-        }
-        if (!status->title.isEmpty())
-        {
-            parts << status->title;
-        }
+        this->liveLabel_->setText(
+            status->live ? QStringLiteral("🔴 %1 · %2 viewers")
+                               .arg(status->uptime,
+                                    QLocale().toString(status->viewerCount))
+                         : QStringLiteral("offline"));
+        this->categoryLabel_->setText(status->game);
+        this->infoText_ =
+            getSettings()->watchShowTitle ? status->title : QString();
         tooltip = status->title;
         if (!status->game.isEmpty())
         {
@@ -405,8 +420,9 @@ void WatchPane::updateStreamInfo()
         }
     }
 
-    this->infoText_ = parts.join(QStringLiteral(" · "));
     this->infoLabel_->setToolTip(tooltip);
+    this->liveLabel_->setToolTip(tooltip);
+    this->categoryLabel_->setToolTip(tooltip);
     this->channelButton_->setToolTip(
         tooltip.isEmpty() ? QStringLiteral("Change channel")
                           : tooltip + QStringLiteral("\n\nClick to change "

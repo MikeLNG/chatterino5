@@ -107,6 +107,9 @@ private:
     QLineEdit *typed_{};
     QLabel *statusLabel_{};
     QScrollArea *scroll_{};
+    QLabel *favouritesLabel_{};
+    StreamCardGrid *favouritesGrid_{};
+    QLabel *othersLabel_{};
     StreamCardGrid *grid_{};
 
     pajlada::Signals::SignalHolder settingsHolder_;

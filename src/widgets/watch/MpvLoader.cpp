@@ -130,12 +130,12 @@ void load()
 #if defined(Q_OS_WIN)
     s.error = QStringLiteral(
         "libmpv-2.dll was not found. Put libmpv-2.dll next to "
-        "chatterino.exe, or set its path in Settings → External tools → "
-        "Watch.");
+        "chatterino.exe, or set its path in Settings → Chatterino5 → "
+        "Player.");
 #else
     s.error = QStringLiteral(
         "libmpv was not found. Install libmpv (e.g. the libmpv2 package), or "
-        "set its path in Settings → External tools → Watch.");
+        "set its path in Settings → Chatterino5 → Player.");
 #endif
     if (!failures.isEmpty())
     {

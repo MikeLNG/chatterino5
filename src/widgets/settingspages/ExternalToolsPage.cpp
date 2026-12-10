@@ -12,10 +12,7 @@
 #include "util/ImageUploader.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
-#include "widgets/watch/LayoutPicker.hpp"
-#include "widgets/watch/WatchAuth.hpp"
 
-#include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -23,7 +20,6 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
-#include <QPlainTextEdit>
 #include <QPushButton>
 
 #include <algorithm>
@@ -174,134 +170,6 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
 
         SettingWidget::lineEdit("Custom stream player URI Scheme",
                                 s.customURIScheme, "custom-player-scheme://")
-            ->addTo(layout);
-    }
-
-    {
-        auto *form = new QFormLayout;
-        layout.addTitle("Watch");
-        layout.addDescription(
-            "The Watch window plays up to four streams with their chats, "
-            "using libmpv. On Windows, put libmpv-2.dll next to "
-            "chatterino.exe. Streams load through the proxies below (the same "
-            "ones Xtra uses), in order, falling back to the next one when a "
-            "proxy fails.");
-
-        {
-            layout.addDescription(
-                "Log in for ad-free subs: channels you're subbed to play "
-                "straight from Twitch, logged in as you (no ads, no proxy). "
-                "Everything else keeps using the proxies. The login is kept "
-                "in Chatterino's settings file and is never sent to a proxy.");
-            auto *row = new QHBoxLayout;
-            auto *who = new QLabel;
-            auto *loginButton = new QPushButton;
-            auto *logoutButton = new QPushButton("Log out");
-            auto refresh = [who, loginButton, logoutButton] {
-                const bool in = watch::hasWatchLogin();
-                who->setText(in ? QStringLiteral("Logged in as %1")
-                                      .arg(watch::watchUser())
-                                : QStringLiteral("Not logged in"));
-                loginButton->setText(in ? "Log in again…"
-                                        : "Log in for ad-free subs…");
-                logoutButton->setVisible(in);
-            };
-            refresh();
-            QObject::connect(
-                loginButton, &QPushButton::clicked, loginButton,
-                [loginButton, refresh] {
-                    watch::WatchLoginDialog dialog(loginButton->window());
-                    dialog.exec();
-                    refresh();
-                });
-            QObject::connect(logoutButton, &QPushButton::clicked, logoutButton,
-                             [refresh] {
-                                 watch::logoutWatch();
-                                 refresh();
-                             });
-            row->addWidget(who, 1);
-            row->addWidget(loginButton);
-            row->addWidget(logoutButton);
-            layout.addLayout(row);
-        }
-
-        layout.addLayout(form);
-        {
-            // What a click in the Following tab opens.
-            auto *combo = new QComboBox;
-            for (auto l : watch::allLayouts())
-            {
-                combo->addItem(
-                    QIcon(watch::layoutIcon(l, {20, 20}, true,
-                                            combo->devicePixelRatioF())),
-                    watch::layoutName(l), static_cast<int>(l));
-            }
-            combo->setCurrentIndex(
-                std::max(0, combo->findData(s.watchDefaultLayout.getValue())));
-            combo->setToolTip(
-                "Clicking a stream in the Following tab opens a new Watch "
-                "window in this layout. With 2 or more streams it asks which "
-                "position; the others open empty with a + to add a stream.");
-            QObject::connect(combo, &QComboBox::currentIndexChanged, combo,
-                             [combo](int /*index*/) {
-                                 getSettings()->watchDefaultLayout =
-                                     combo->currentData().toInt();
-                             });
-            form->addRow("Default layout", combo);
-        }
-        SettingWidget::lineEdit("libmpv path", s.watchLibmpvPath,
-                                "leave empty to search next to chatterino")
-            ->addTo(layout, form);
-        SettingWidget::lineEdit("Hardware decoding", s.watchHwdec, "auto-safe")
-            ->setTooltip("mpv's hwdec option: auto-safe, d3d11va, nvdec, no, …")
-            ->addTo(layout, form);
-        SettingWidget::lineEdit("Supported codecs", s.watchSupportedCodecs,
-                                "h265,h264")
-            ->setTooltip("Sent to Twitch; add av1 if your GPU decodes it")
-            ->addTo(layout, form);
-        SettingWidget::intInput(
-            "Proxy timeout", s.watchProxyTimeoutMs,
-            {.min = 500, .max = 30000, .singleStep = 500, .suffix = " ms"})
-            ->addTo(layout, form);
-
-        SettingWidget::checkbox("Start near the live edge (lower latency)",
-                                s.watchLowLatency)
-            ->addTo(layout);
-        SettingWidget::checkbox("Use custom playlist proxies",
-                                s.watchUseCustomProxies)
-            ->addTo(layout);
-
-        auto addListEditor = [&](QStringSetting &setting,
-                                 const QString &description) {
-            layout.addDescription(description);
-            auto *edit = new QPlainTextEdit;
-            edit->setPlainText(setting.getValue());
-            edit->setMinimumHeight(140);
-            QObject::connect(edit, &QPlainTextEdit::textChanged, edit,
-                             [edit, &setting] {
-                                 setting.setValue(edit->toPlainText());
-                             });
-            layout.addWidget(edit);
-        };
-
-        addListEditor(
-            s.watchCustomProxies,
-            "Playlist proxies, one per line. $channel is replaced with the "
-            "channel name. Start a line with # to disable it; end it with "
-            "\" noparams\" to stop the playlist parameters being added.");
-
-        SettingWidget::checkbox("Use HTTP proxies", s.watchUseStreamProxies)
-            ->addTo(layout);
-        addListEditor(
-            s.watchStreamProxies,
-            "HTTP proxies, one per line: http://user:pass@host:port followed "
-            "by "
-            "what to send through it, e.g. \"token,master,media\". \"media\" "
-            "makes mpv use the proxy for the whole stream.");
-
-        SettingWidget::checkbox(
-            "Fall back to loading directly from Twitch if every proxy fails",
-            s.watchFallbackDirect)
             ->addTo(layout);
     }
 

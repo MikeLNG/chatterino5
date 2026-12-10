@@ -319,11 +319,22 @@ void StreamCardGrid::paintEvent(QPaintEvent *event)
         QFontMetrics fm(base);
 
         p.setFont(bold);
+        int nameX = textX;
+        int nameW = textW;
+        if (isFavouriteChannel(s.login))
+        {
+            const QString star = QStringLiteral("★ ");
+            p.setPen(QColor("#f5c518"));
+            p.drawText(QRect(nameX, y, nameW, bm.height()), Qt::AlignLeft,
+                       star);
+            nameX += bm.horizontalAdvance(star);
+            nameW -= bm.horizontalAdvance(star);
+        }
         p.setPen(c.text);
         p.drawText(
-            QRect(textX, y, textW, bm.height()), Qt::AlignLeft,
+            QRect(nameX, y, nameW, bm.height()), Qt::AlignLeft,
             bm.elidedText(s.displayName.isEmpty() ? s.login : s.displayName,
-                          Qt::ElideRight, textW));
+                          Qt::ElideRight, nameW));
         y += bm.height() + 1;
 
         p.setFont(base);
@@ -510,18 +521,31 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
     this->statusLabel_->setContentsMargins(MARGIN, 40, MARGIN, 40);
     root->addWidget(this->statusLabel_);
 
-    this->grid_ = new StreamCardGrid;
-    this->grid_->showQueue = mode == Mode::Tab;
-    this->grid_->onClick = [this](const QString &login) {
-        this->cardClicked(login);
-    };
-    if (mode == Mode::Tab)
-    {
-        this->grid_->onContextMenu = [this](const QString &login,
-                                            const QPoint &pos) {
-            this->showMenu(login, pos);
+    // Favourites first, in their own section (like Xtra5s), then the rest.
+    auto makeGrid = [this, mode] {
+        auto *grid = new StreamCardGrid;
+        grid->showQueue = mode == Mode::Tab;
+        grid->onClick = [this](const QString &login) {
+            this->cardClicked(login);
         };
-    }
+        if (mode == Mode::Tab)
+        {
+            grid->onContextMenu = [this](const QString &login,
+                                         const QPoint &pos) {
+                this->showMenu(login, pos);
+            };
+        }
+        return grid;
+    };
+    auto makeSection = [](const QString &text) {
+        auto *label = new QLabel(text);
+        label->setContentsMargins(MARGIN, 10, MARGIN, 0);
+        return label;
+    };
+    this->favouritesLabel_ = makeSection("<b>★ Favourites</b>");
+    this->favouritesGrid_ = makeGrid();
+    this->othersLabel_ = makeSection("<b>Everyone else</b>");
+    this->grid_ = makeGrid();
 
     this->scroll_ = new QScrollArea;
     this->scroll_->setWidgetResizable(true);
@@ -530,6 +554,10 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
     auto *content = new QWidget;
     auto *cl = new QVBoxLayout(content);
     cl->setContentsMargins(0, 0, 0, 0);
+    cl->setSpacing(0);
+    cl->addWidget(this->favouritesLabel_);
+    cl->addWidget(this->favouritesGrid_);
+    cl->addWidget(this->othersLabel_);
     cl->addWidget(this->grid_);
     cl->addStretch(1);
     this->scroll_->setWidget(content);
@@ -538,13 +566,20 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
     QObject::connect(&feed, &FollowingFeed::updated, this, [this] {
         this->refreshList();
     });
-    QObject::connect(&feed, &FollowingFeed::imagesChanged, this->grid_, [this] {
+    QObject::connect(&feed, &FollowingFeed::imagesChanged, this, [this] {
+        this->favouritesGrid_->update();
         this->grid_->update();
     });
     QObject::connect(&queue, &WatchQueue::changed, this, [this] {
         this->refreshQueueBar();
+        this->favouritesGrid_->update();
         this->grid_->update();
     });
+    getSettings()->watchFavourites.connect(
+        [this] {
+            this->refreshList();
+        },
+        this->settingsHolder_, false);
 
     getSettings()->watchDefaultLayout.connect(
         [this] {
@@ -616,7 +651,26 @@ void FollowingView::refreshList()
     this->statusLabel_->setText(status);
     this->statusLabel_->setVisible(!status.isEmpty());
 
-    this->grid_->setStreams(streams);
+    QList<LiveStream> favourites;
+    QList<LiveStream> others;
+    const auto favouriteList = favouriteChannels();
+    for (const auto &stream : streams)
+    {
+        (favouriteList.contains(stream.login) ? favourites : others)
+            .append(stream);
+    }
+    const bool split = !favourites.isEmpty();
+    this->favouritesLabel_->setText(
+        QString("<b>★ Favourites</b> <span style='color: gray'>· %1</span>")
+            .arg(favourites.size()));
+    this->othersLabel_->setText(
+        QString("<b>Everyone else</b> <span style='color: gray'>· %1</span>")
+            .arg(others.size()));
+    this->favouritesLabel_->setVisible(split);
+    this->favouritesGrid_->setVisible(split);
+    this->othersLabel_->setVisible(split && !others.isEmpty());
+    this->favouritesGrid_->setStreams(favourites);
+    this->grid_->setStreams(others);
 }
 
 void FollowingView::refreshQueueBar()
@@ -687,6 +741,13 @@ void FollowingView::showMenu(const QString &login, const QPoint &globalPos)
             WatchQueue::instance().remove(login);
         });
     }
+
+    const bool favourite = isFavouriteChannel(login);
+    menu->addAction(
+        favourite ? QString("☆ Unfavourite") : QString("★ Favourite"), this,
+        [login, favourite] {
+            setFavouriteChannel(login, !favourite);
+        });
 
     auto *watchIn = menu->addMenu("Watch in…");
     for (auto layout : allLayouts())

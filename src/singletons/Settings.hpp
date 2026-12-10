@@ -664,6 +664,12 @@ public:
     QStringSetting watchWindowGeometry = {"/watch/windowGeometry", ""};
     /// Layout a click in the Following tab opens (WatchLayout, 0 = Single)
     IntSetting watchDefaultLayout = {"/watch/defaultLayout", 0};
+    /// Show the stream title in each pane's purple bar
+    BoolSetting watchShowTitle = {"/watch/showTitle", false};
+    /// Favourite channels (logins): shown first in the Following tab
+    QStringSetting watchFavourites = {"/watch/favourites", ""};
+    /// Chatterino opens on the Following tab
+    BoolSetting watchStartOnFollowing = {"/watch/startOnFollowing", true};
     /// Twitch login from the "login with code" flow (Twitch TV app client),
     /// used only for direct, ad-free playback of channels you're subbed to.
     QStringSetting watchTwitchToken = {"/watch/twitchToken", ""};
