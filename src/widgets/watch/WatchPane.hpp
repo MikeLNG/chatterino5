@@ -21,6 +21,7 @@ class QSplitter;
 class QStackedWidget;
 class QTimer;
 class QToolButton;
+class QVariantAnimation;
 
 namespace chatterino {
 class Channel;
@@ -166,6 +167,11 @@ private:
     QToolButton *muteButton_;
     QSlider *volumeSlider_;
     QToolButton *moreButton_;
+    /// The dark grey player bar under the video: ⏸ ⟳ … 🔊 volume Source ⛶
+    QWidget *controls_{};
+    QToolButton *fullscreenButton_{};
+    /// Pulses "⏸ Paused" in the ⏱ button
+    QVariantAnimation *pausedPulse_{};
     QStackedWidget *stack_;
     MpvWidget *video_;
     QLabel *message_;

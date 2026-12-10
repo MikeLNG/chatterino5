@@ -19,6 +19,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QEvent>
+#include <QGraphicsOpacityEffect>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -35,17 +36,22 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <numbers>
 
 namespace chatterino::watch {
 
 namespace {
 
 constexpr int HEADER_HEIGHT = 26;
+/// The player bar under the video.
+constexpr int CONTROLS_HEIGHT = 26;
 constexpr int OFFLINE_RETRY_MS = 60 * 1000;
 constexpr int ENDED_RETRY_MS = 3 * 1000;
 
@@ -335,7 +341,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->viewersLabel_->setStyleSheet("color: #d8d8e0;");
     this->viewersLabel_->setMinimumWidth(1);
     // ⏱ delay │ 🔴 uptime │ viewers │ name │ category │ title … quality ·
-    // proxy │ Source ▾ │ ⏸ ⟳ 🔊 volume ⋯
+    // proxy │ ⋯   (the player controls are in the bar under the video)
     this->latencyButton_->setMinimumWidth(
         this->latencyButton_->fontMetrics().horizontalAdvance("⏱ 88.88s") + 12);
     hl->addWidget(this->latencyButton_);
@@ -351,12 +357,39 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->categoryLabel_);
     addItem(this->infoLabel_, 1);
     addItem(this->statusLabel_);
-    addItem(this->qualityButton_);
-    addItem(this->pauseButton_);
-    hl->addWidget(this->reloadButton_);
-    hl->addWidget(this->muteButton_);
-    hl->addWidget(this->volumeSlider_);
-    hl->addWidget(this->moreButton_);
+    addItem(this->moreButton_);
+
+    // Player bar under the video, like a normal video player:
+    // ⏸ ⟳ ………… 🔊 volume │ Source ▾ ⛶
+    this->controls_ = new QWidget(this->videoColumn_);
+    this->controls_->setObjectName("watchPaneControls");
+    this->controls_->setAttribute(Qt::WA_StyledBackground);
+    this->controls_->setFixedHeight(CONTROLS_HEIGHT);
+    this->controls_->setStyleSheet(
+        "#watchPaneControls { background: #2b2b30; "
+        "border-top: 1px solid #3c3c44; }"
+        "#watchPaneControls QToolButton { border: none; padding: 1px 5px; "
+        "border-radius: 3px; }"
+        "#watchPaneControls QToolButton:hover { background: #3a3a42; }");
+    this->fullscreenButton_ = makeButton(
+        this->controls_, "⛶", "Full screen (or double-click the video)");
+    {
+        auto *cl = new QHBoxLayout(this->controls_);
+        cl->setContentsMargins(4, 1, 6, 0);
+        cl->setSpacing(2);
+        cl->addWidget(this->pauseButton_);
+        cl->addWidget(this->reloadButton_);
+        cl->addStretch(1);
+        cl->addWidget(this->muteButton_);
+        cl->addWidget(this->volumeSlider_);
+        cl->addWidget(new BarSeparator(this->controls_));
+        cl->addWidget(this->qualityButton_);
+        cl->addWidget(this->fullscreenButton_);
+    }
+    QObject::connect(this->fullscreenButton_, &QToolButton::clicked, this,
+                     [this] {
+                         Q_EMIT this->fullscreenRequested();
+                     });
 
     // Video
     this->message_->setAlignment(Qt::AlignCenter);
@@ -398,6 +431,13 @@ WatchPane::WatchPane(int index, QWidget *parent)
     vl->setSpacing(0);
     vl->addWidget(this->header_);
     vl->addWidget(this->stack_, 1);
+    vl->addWidget(this->controls_);
+    // No player bar on an empty pane (just the big +).
+    QObject::connect(
+        this->stack_, &QStackedWidget::currentChanged, this, [this] {
+            this->controls_->setVisible(this->stack_->currentWidget() !=
+                                        this->emptyPage_);
+        });
 
     this->splitter_->addWidget(this->videoColumn_);
     this->splitter_->addWidget(this->chat_);
@@ -433,8 +473,32 @@ WatchPane::WatchPane(int index, QWidget *parent)
     });
     this->edgeTimer_->start();
     QObject::connect(this->latencyButton_, &QToolButton::clicked, this, [this] {
+        if (this->paused_)
+        {
+            this->setPaused(false);  // plays at live
+            return;
+        }
         this->jumpToLive();
     });
+
+    // "⏸ Paused" fades in and out about once a second.
+    this->pausedPulse_ = new QVariantAnimation(this);
+    this->pausedPulse_->setStartValue(0.0);
+    this->pausedPulse_->setEndValue(1.0);
+    this->pausedPulse_->setDuration(1200);
+    this->pausedPulse_->setLoopCount(-1);
+    QObject::connect(
+        this->pausedPulse_, &QVariantAnimation::valueChanged, this,
+        [this](const QVariant &v) {
+            if (auto *effect = qobject_cast<QGraphicsOpacityEffect *>(
+                    this->latencyButton_->graphicsEffect()))
+            {
+                // 1 → 0.3 → 1
+                const double t = v.toDouble();
+                effect->setOpacity(0.65 +
+                                   0.35 * std::cos(t * 2 * std::numbers::pi));
+            }
+        });
 
     // Wiring
     QObject::connect(this->channelButton_, &QToolButton::clicked, this, [this] {
@@ -966,6 +1030,38 @@ void WatchPane::playSelectedVariant()
 
 void WatchPane::updateLatency()
 {
+    if (this->paused_)
+    {
+        // No point counting while paused; pulse "Paused" instead.
+        if (this->latencyButton_->graphicsEffect() == nullptr)
+        {
+            this->latencyButton_->setGraphicsEffect(
+                new QGraphicsOpacityEffect(this->latencyButton_));
+            this->pausedPulse_->start();
+        }
+        const QString text = QStringLiteral("⏸ Paused");
+        if (this->latencyButton_->text() != text)
+        {
+            this->latencyButton_->setText(text);
+            this->latencyButton_->setToolTip(
+                "Paused. Click to play (jumps back to live)");
+            this->latencyButton_->setStyleSheet(
+                "color: #d8d8e0; font-weight: bold;");
+            this->latencyButton_->setCursor(Qt::PointingHandCursor);
+        }
+        if (this->latencyButton_->isHidden())
+        {
+            this->latencyButton_->show();
+            this->updateSeparators();
+        }
+        return;
+    }
+    if (this->latencyButton_->graphicsEffect() != nullptr)
+    {
+        this->pausedPulse_->stop();
+        this->latencyButton_->setGraphicsEffect(nullptr);
+    }
+
     const bool playing = this->stack_->currentWidget() == this->video_ &&
                          !this->variantUrl_.isEmpty();
     double position = 0;
@@ -1380,7 +1476,7 @@ QList<int> WatchPane::fitSizes() const
     QList<int> sizes;
     if (this->placement_ == ChatPlacement::Below)
     {
-        int videoH = w * 9 / 16 + HEADER_HEIGHT;
+        int videoH = w * 9 / 16 + HEADER_HEIGHT + CONTROLS_HEIGHT;
         videoH = std::clamp(videoH, 90, std::max(90, h - minChat));
         sizes = {videoH, h - videoH};
     }
@@ -1388,7 +1484,7 @@ QList<int> WatchPane::fitSizes() const
     {
         // 16:9 for the height, but leave chat at least a quarter of the
         // width (on a DualUp: 1920px video, 640px chat).
-        int videoW = (h - HEADER_HEIGHT) * 16 / 9;
+        int videoW = (h - HEADER_HEIGHT - CONTROLS_HEIGHT) * 16 / 9;
         videoW = std::min(videoW, w * 3 / 4);
         videoW = std::clamp(videoW, 160, std::max(160, w - minChat));
         sizes = {videoW, w - videoW};

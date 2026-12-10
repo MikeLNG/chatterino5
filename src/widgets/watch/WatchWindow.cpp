@@ -665,7 +665,8 @@ void WatchWindow::resetSplitter(QSplitter *splitter)
         count == 2)
     {
         // The wide row: its video takes ~2/3 of the width at 16:9.
-        int wideH = (w * 2 / 3) * 9 / 16 + 26;
+        // + the purple bar and the player bar
+        int wideH = (w * 2 / 3) * 9 / 16 + 52;
         wideH = std::clamp(wideH, 120, std::max(120, h - 300));
         QList<int> sizes{h - wideH, wideH};
         if (this->flipRows_)

@@ -73,7 +73,11 @@ colours. The rest of the settings are plain Chatterino.
   in the window's title bar.
 - Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
   viewers, the **channel**, the category, then the playing quality and
-  proxy, the Source menu and the buttons. Faint lines separate the items. The stream title is off by
+  proxy, and ⋯. Faint lines separate the items.
+- Under each video is a dark grey player bar: ⏸/▶ and ⟳ reload on the
+  left; 🔊 mute, volume, **Source ▾** (quality) and ⛶ full screen on the
+  right.
+- The stream title is off by
   default (Settings → Chatterino5 → *Show the stream title*); hovering the
   bar shows it either way.
 - The chat has no header of its own; its actions are in the pane's
@@ -144,7 +148,7 @@ with 720px of chat under it.
   click it to pause (instantly), and it stays as ▶ while paused. It fades
   out when the mouse rests. A click elsewhere on the video doesn't pause.
   Playing jumps back to live (it doesn't resume where you paused). The chat keeps
-  scrolling while paused. ⏸ in the purple bar does the same. Jumping back
+  scrolling while paused. ⏸ in the player bar does the same. Jumping back
   is instant (no reload): mpv keeps downloading while paused, so it skips to
   the newest part. After a very long pause (the buffer holds about a minute
   at 1080p) or a dropped connection it reopens the stream instead.
@@ -155,7 +159,8 @@ with 720px of chat under it.
   measuring. Grey when you're at live;
   orange once you're 3s or more behind (after pausing or buffering). Click
   it to jump to live, instantly. Hover for the breakdown. It never speeds
-  playback up to catch up.
+  playback up to catch up. While paused it stops counting and pulses
+  **⏸ Paused** instead; clicking it plays (at live).
 - Double-click: full screen (F11). Sound only changes with the mute button,
   the volume slider or the mouse wheel over a video. Clicking a volume
   slider jumps it straight to that spot.
