@@ -20,6 +20,10 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QSlider>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -47,6 +51,11 @@ QToolButton *makeButton(QWidget *parent, const QString &text,
     b->setFocusPolicy(Qt::NoFocus);
     return b;
 }
+
+/// After a jump to live, this much is still buffered (see MpvWidget).
+constexpr double LIVE_MARGIN = 1.5;
+/// Behind live by more than this (past the margin) turns the ⏱ orange.
+constexpr double DRIFT_SECONDS = 3.0;
 
 }  // namespace
 
@@ -140,7 +149,14 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->volumeSlider_->setRange(0, 100);
     this->volumeSlider_->setFixedWidth(80);
     this->volumeSlider_->setFocusPolicy(Qt::NoFocus);
+    this->latencyButton_ = makeButton(this->header_, {}, {});
+    this->latencyButton_->hide();
+    this->viewersLabel_ = new QLabel(this->header_);
+    this->viewersLabel_->setStyleSheet("color: #d8d8e0;");
+    this->viewersLabel_->setMinimumWidth(1);
     hl->addWidget(this->liveLabel_);
+    hl->addWidget(this->latencyButton_);
+    hl->addWidget(this->viewersLabel_);
     hl->addSpacing(4);
     hl->addWidget(this->channelButton_);
     hl->addSpacing(14);
@@ -215,6 +231,25 @@ WatchPane::WatchPane(int index, QWidget *parent)
         },
         this->settingSignals_, false);
 
+    // Latency: the ⏱ button updates every second; the stream delay (from the
+    // playlist's timestamps) every few seconds.
+    this->nam_ = new QNetworkAccessManager(this);
+    this->latencyTimer_ = new QTimer(this);
+    this->latencyTimer_->setInterval(1000);
+    QObject::connect(this->latencyTimer_, &QTimer::timeout, this, [this] {
+        this->updateLatency();
+    });
+    this->latencyTimer_->start();
+    this->edgeTimer_ = new QTimer(this);
+    this->edgeTimer_->setInterval(4000);
+    QObject::connect(this->edgeTimer_, &QTimer::timeout, this, [this] {
+        this->pollPlaylistEdge();
+    });
+    this->edgeTimer_->start();
+    QObject::connect(this->latencyButton_, &QToolButton::clicked, this, [this] {
+        this->jumpToLive();
+    });
+
     // Wiring
     QObject::connect(this->channelButton_, &QToolButton::clicked, this, [this] {
         Q_EMIT this->replaceRequested(this->index_);
@@ -280,7 +315,9 @@ WatchPane::WatchPane(int index, QWidget *parent)
                      [this](const QString &reason) {
                          if (this->paused_)
                          {
-                             return;  // reloaded at the live edge on play
+                             // Reloaded at the live edge on play.
+                             this->failedWhilePaused_ = true;
+                             return;
                          }
                          this->sourceFailed(reason);
                      });
@@ -288,6 +325,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
         // A live stream "ends" when it goes offline or a proxy drops it.
         if (this->paused_)
         {
+            this->failedWhilePaused_ = true;
             return;
         }
         this->statusLabel_->setText("Stream ended, reconnecting…");
@@ -396,6 +434,7 @@ void WatchPane::updateStreamInfo()
     {
         this->infoText_.clear();
         this->liveLabel_->clear();
+        this->viewersLabel_->clear();
         this->categoryLabel_->clear();
         this->infoLabel_->setToolTip({});
         this->updateInfoElide();
@@ -406,10 +445,12 @@ void WatchPane::updateStreamInfo()
     {
         auto status = tc->accessStreamStatus();
         this->liveLabel_->setText(
-            status->live ? QStringLiteral("🔴 %1 · %2 viewers")
-                               .arg(status->uptime,
-                                    QLocale().toString(status->viewerCount))
+            status->live ? QStringLiteral("🔴 %1").arg(status->uptime)
                          : QStringLiteral("offline"));
+        this->viewersLabel_->setText(
+            status->live ? QStringLiteral("· %1 viewers")
+                               .arg(QLocale().toString(status->viewerCount))
+                         : QString());
         this->categoryLabel_->setText(status->game);
         this->infoText_ =
             getSettings()->watchShowTitle ? status->title : QString();
@@ -524,11 +565,28 @@ void WatchPane::setPaused(bool paused)
         this->retryTimer_->stop();
         this->video_->setPaused(true);
         this->statusLabel_->setText("Paused");
+        this->pausedFor_.start();
+        this->failedWhilePaused_ = false;
+        this->updateLatency();
         return;
     }
 
-    // Resume at the live edge, not where we paused: reload the rendition.
+    // Resume at the live edge, not where we paused. mpv keeps downloading
+    // while paused, so normally that's an instant jump within what's
+    // downloaded. If it stopped (buffer full after a long pause) or the
+    // connection dropped, reload the rendition instead.
+    const double behind = this->video_->behindLive();
+    const double pausedSecs =
+        this->pausedFor_.isValid() ? this->pausedFor_.elapsed() / 1000.0 : 0;
+    const bool keptUp = !this->failedWhilePaused_ && behind >= 0 &&
+                        behind + DRIFT_SECONDS >= pausedSecs;
     this->video_->setPaused(false);
+    if (keptUp && this->video_->seekToLive())
+    {
+        this->updateHeader();
+        this->updateLatency();
+        return;
+    }
     if (!this->resolved_.variants.isEmpty())
     {
         this->playSelectedVariant();
@@ -574,6 +632,9 @@ void WatchPane::startPlayback()
     this->resolver_->cancel();
     this->resolved_ = {};
     this->currentVariantName_.clear();
+    this->variantUrl_.clear();
+    this->edgeDelay_ = -1;
+    this->latencyButton_->hide();
     this->lastError_.clear();
 
     if (this->config_.channel.isEmpty())
@@ -662,8 +723,161 @@ void WatchPane::playSelectedVariant()
         return;
     }
     this->currentVariantName_ = variant->name;
+    if (this->variantUrl_ != variant->url)
+    {
+        this->variantUrl_ = variant->url;
+        this->edgeDelay_ = -1;
+        QTimer::singleShot(3000, this, [this] {
+            this->pollPlaylistEdge();
+        });
+    }
     this->video_->play(variant->url, this->resolved_.mpvHttpProxy);
     this->updateHeader();
+}
+
+void WatchPane::updateLatency()
+{
+    const bool playing = this->stack_->currentWidget() == this->video_ &&
+                         !this->variantUrl_.isEmpty();
+    const double behind = playing ? this->video_->behindLive() : -1;
+    if (behind < 0)
+    {
+        this->latencyButton_->hide();
+        return;
+    }
+
+    const double extra = std::max(0.0, behind - LIVE_MARGIN);
+    const bool drifted = extra > DRIFT_SECONDS;
+    QString text;
+    QString tooltip;
+    if (this->edgeDelay_ >= 0)
+    {
+        const double total = this->edgeDelay_ + behind;
+        text = QStringLiteral("⏱ ~%1s").arg(qRound(total));
+        tooltip = QStringLiteral("Latency to streamer ~%1s (%2s behind live + "
+                                 "~%3s stream delay)")
+                      .arg(qRound(total))
+                      .arg(qRound(extra))
+                      .arg(qRound(this->edgeDelay_ + LIVE_MARGIN));
+    }
+    else
+    {
+        text = drifted ? QStringLiteral("⏱ %1s behind").arg(qRound(extra))
+                       : QStringLiteral("⏱ live");
+        tooltip = QStringLiteral("%1s behind live (stream delay not known "
+                                 "yet)")
+                      .arg(qRound(extra));
+    }
+    tooltip += drifted ? QStringLiteral("\nClick to jump to live")
+                       : QStringLiteral("\nAt live");
+
+    if (this->latencyButton_->text() != text)
+    {
+        this->latencyButton_->setText(text);
+    }
+    this->latencyButton_->setToolTip(tooltip);
+    const auto style =
+        drifted ? QStringLiteral("color: #ffa94d; font-weight: bold;")
+                : QStringLiteral("color: #b8b8c4;");
+    if (this->latencyButton_->styleSheet() != style)
+    {
+        this->latencyButton_->setStyleSheet(style);
+    }
+    this->latencyButton_->setCursor(drifted ? Qt::PointingHandCursor
+                                            : Qt::ArrowCursor);
+    this->latencyButton_->show();
+}
+
+void WatchPane::jumpToLive()
+{
+    if (this->paused_)
+    {
+        this->setPaused(false);  // resumes at live
+        return;
+    }
+    if (!this->video_->seekToLive())
+    {
+        // Nothing downloaded to jump into: reopen the rendition.
+        this->playSelectedVariant();
+    }
+    this->updateLatency();
+}
+
+void WatchPane::pollPlaylistEdge()
+{
+    if (this->variantUrl_.isEmpty() || !this->isVisible() ||
+        this->stack_->currentWidget() != this->video_)
+    {
+        return;
+    }
+
+    // Twitch stamps every segment with the time it was made
+    // (#EXT-X-PROGRAM-DATE-TIME). Now minus the end of the newest one is
+    // the stream delay; the ⏱ adds how far behind that we're playing.
+    const auto &proxy = this->resolved_.mpvHttpProxy;
+    if (proxy.isEmpty())
+    {
+        this->nam_->setProxy(QNetworkProxy(QNetworkProxy::DefaultProxy));
+    }
+    else
+    {
+        // Fetch it the same way mpv does.
+        QUrl p(proxy);
+        this->nam_->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, p.host(),
+                                           quint16(p.port(8080)), p.userName(),
+                                           p.password()));
+    }
+
+    QNetworkRequest req{QUrl(this->variantUrl_)};
+    req.setTransferTimeout(5000);
+    auto *reply = this->nam_->get(req);
+    const auto url = this->variantUrl_;
+    QObject::connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError ||
+            url != this->variantUrl_)
+        {
+            return;
+        }
+        QDateTime pending;
+        QDateTime newest;
+        double duration = 0;
+        double newestDuration = 0;
+        const auto lines = QString::fromUtf8(reply->readAll()).split('\n');
+        for (auto line : lines)
+        {
+            line = line.trimmed();
+            if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
+            {
+                pending =
+                    QDateTime::fromString(line.mid(25), Qt::ISODateWithMs);
+            }
+            else if (line.startsWith("#EXTINF:"))
+            {
+                duration = line.mid(8).section(',', 0, 0).toDouble();
+            }
+            else if (!line.isEmpty() && !line.startsWith('#'))
+            {
+                if (pending.isValid())
+                {
+                    newest = pending;
+                    newestDuration = duration;
+                }
+                pending = {};
+            }
+        }
+        if (!newest.isValid())
+        {
+            return;
+        }
+        const double delay =
+            newest.msecsTo(QDateTime::currentDateTimeUtc()) / 1000.0 -
+            newestDuration;
+        // A wildly wrong clock gives nonsense; show "behind live" instead.
+        this->edgeDelay_ =
+            delay > -2 && delay < 120 ? std::max(0.0, delay) : -1;
+        this->updateLatency();
+    });
 }
 
 void WatchPane::showMessage(const QString &text)

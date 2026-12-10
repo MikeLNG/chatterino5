@@ -7,6 +7,7 @@
 #include "widgets/watch/StreamResolver.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QString>
 #include <QWidget>
@@ -14,6 +15,7 @@
 #include <memory>
 
 class QLabel;
+class QNetworkAccessManager;
 class QSlider;
 class QSplitter;
 class QStackedWidget;
@@ -101,6 +103,11 @@ private:
     void setPaused(bool paused);
     void updateStreamInfo();
     void updateInfoElide();
+    /// The ⏱ button: latency to the streamer; orange when behind live.
+    void updateLatency();
+    /// Reads the playlist's timestamps to estimate the stream delay.
+    void pollPlaylistEdge();
+    void jumpToLive();
 
     int index_;
     int paneCount_ = 1;
@@ -115,6 +122,8 @@ private:
     QWidget *header_;
     QToolButton *channelButton_;
     QLabel *liveLabel_;
+    QToolButton *latencyButton_{};
+    QLabel *viewersLabel_{};
     QLabel *categoryLabel_;
     /// The stream title (if shown), elided, right next to the quality
     QLabel *infoLabel_;
@@ -141,6 +150,16 @@ private:
     /// Delays a single click (pause) so a double-click (full screen) wins
     QTimer *clickTimer_;
     QLabel *pausedOverlay_;
+
+    // Latency (the ⏱ button)
+    QTimer *latencyTimer_{};
+    QTimer *edgeTimer_{};
+    QNetworkAccessManager *nam_{};
+    QString variantUrl_;
+    /// Seconds from the newest video Twitch has to now (-1 if unknown)
+    double edgeDelay_ = -1;
+    QElapsedTimer pausedFor_;
+    bool failedWhilePaused_ = false;
 
     // Live info (uptime, viewers, category, title) for the purple bar
     std::shared_ptr<Channel> statusChannel_;

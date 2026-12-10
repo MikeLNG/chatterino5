@@ -128,7 +128,16 @@ with 720px of chat under it.
 
 - Click a video to pause it (a big ▶ shows); click again to play. Playing
   jumps back to live (it doesn't resume where you paused). The chat keeps
-  scrolling while paused. ⏸ in the purple bar does the same.
+  scrolling while paused. ⏸ in the purple bar does the same. Jumping back
+  is instant (no reload): mpv keeps downloading while paused, so it skips to
+  the newest part. After a very long pause (the buffer holds about a minute
+  at 1080p) or a dropped connection it reopens the stream instead.
+- **⏱ latency button**, right after the uptime: your delay to the streamer,
+  like Twitch's "Latency to broadcaster" (an estimate from the timestamps
+  Twitch puts on the video, to about a second). Grey when you're at live;
+  orange once you're 3s or more behind (after pausing or buffering). Click
+  it to jump to live, instantly. Hover for the breakdown. It never speeds
+  playback up to catch up.
 - Double-click: full screen (F11). Sound only changes with the mute button,
   the volume slider or the mouse wheel over a video.
 - Ctrl+R reloads the last clicked pane, Ctrl+M mutes it, Ctrl+N opens the

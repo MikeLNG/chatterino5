@@ -31,6 +31,13 @@ public:
     void setVolume(int volume);
     void setMuted(bool muted);
 
+    /// Seconds between what's playing and the newest video already
+    /// downloaded (the live edge, for a live stream). -1 if unknown.
+    double behindLive() const;
+    /// Jumps to just before the newest downloaded video, without
+    /// reconnecting. False if there's nothing to jump to.
+    bool seekToLive();
+
 Q_SIGNALS:
     void playbackStarted();
     /// Playback failed (bad URL, proxy cut off, decoding error, ...)

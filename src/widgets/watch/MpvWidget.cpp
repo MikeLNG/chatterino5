@@ -145,6 +145,53 @@ void MpvWidget::setPaused(bool paused)
     api->setPropertyString(this->mpv_, "pause", paused ? "yes" : "no");
 }
 
+namespace {
+
+/// Kept between the play position and the newest video after a jump to live,
+/// so playback doesn't stall straight away waiting for the next segment.
+constexpr double LIVE_MARGIN = 1.5;
+
+}  // namespace
+
+double MpvWidget::behindLive() const
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr || api->getProperty == nullptr)
+    {
+        return -1;
+    }
+    double cacheEnd = 0;
+    double position = 0;
+    if (api->getProperty(this->mpv_, "demuxer-cache-time", MPV_FORMAT_DOUBLE,
+                         &cacheEnd) < 0 ||
+        api->getProperty(this->mpv_, "time-pos", MPV_FORMAT_DOUBLE, &position) <
+            0)
+    {
+        return -1;
+    }
+    return std::max(0.0, cacheEnd - position);
+}
+
+bool MpvWidget::seekToLive()
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr || api->getProperty == nullptr)
+    {
+        return false;
+    }
+    double cacheEnd = 0;
+    if (api->getProperty(this->mpv_, "demuxer-cache-time", MPV_FORMAT_DOUBLE,
+                         &cacheEnd) < 0 ||
+        cacheEnd <= 0)
+    {
+        return false;
+    }
+    const auto target =
+        QByteArray::number(std::max(0.0, cacheEnd - LIVE_MARGIN), 'f', 3);
+    const char *args[] = {"seek", target.constData(), "absolute", nullptr};
+    return api->command(this->mpv_, args) >= 0;
+}
+
 void MpvWidget::setVolume(int volume)
 {
     const auto *api = mpvApi();

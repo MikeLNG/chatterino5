@@ -77,6 +77,7 @@ bool resolveAll(QLibrary &lib, MpvApi &a, QString &e)
            resolve(lib, a.setOptionString, "mpv_set_option_string", e) &&
            resolve(lib, a.setPropertyString, "mpv_set_property_string", e) &&
            resolve(lib, a.setProperty, "mpv_set_property", e) &&
+           resolve(lib, a.getProperty, "mpv_get_property", e) &&
            resolve(lib, a.command, "mpv_command", e) &&
            resolve(lib, a.commandAsync, "mpv_command_async", e) &&
            resolve(lib, a.observeProperty, "mpv_observe_property", e) &&
