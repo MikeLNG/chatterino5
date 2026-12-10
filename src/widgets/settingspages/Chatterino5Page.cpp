@@ -365,6 +365,42 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
             ->addTo(layout);
     }
 
+    // Chat (Watch chats)
+    {
+        layout.addTitle("Chat");
+        auto *form = new QFormLayout;
+        layout.addLayout(form);
+        SettingWidget::intInput("Chatter name size", s.watchUsernameFontSize,
+                                {.min = 0, .max = 40, .suffix = " pt"})
+            ->setTooltip("The name at the start of each message in Watch "
+                         "chats. 0 = the same size as the chat font.")
+            ->addTo(layout, form);
+
+        // Preview: a name at the chosen size, then normal-size text.
+        auto *preview = new QLabel;
+        preview->setTextFormat(Qt::RichText);
+        layout.addWidget(preview);
+        auto updatePreview = [preview] {
+            const auto *settings = getSettings();
+            const int chatPt = settings->chatFontSize;
+            const int namePt = settings->watchUsernameFontSize > 0
+                                   ? settings->watchUsernameFontSize.getValue()
+                                   : chatPt;
+            preview->setText(
+                QStringLiteral(
+                    "<span style='font-family: \"%1\"; font-size: %2pt;'>"
+                    "<b style='color: #bf94ff; font-size: %3pt;'>voll:</b> "
+                    "hello chat</span>")
+                    .arg(settings->chatFontFamily.getValue().toHtmlEscaped())
+                    .arg(chatPt)
+                    .arg(namePt));
+        };
+        updatePreview();
+        s.watchUsernameFontSize.connect(updatePreview,
+                                        this->settingConnections_, false);
+        s.chatFontSize.connect(updatePreview, this->settingConnections_, false);
+    }
+
     // Colours
     {
         layout.addTitle("Colours");

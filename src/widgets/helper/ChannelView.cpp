@@ -805,6 +805,7 @@ void ChannelView::layoutVisibleMessages(
                     .scale = this->scale(),
                     .imageScale = this->scale() *
                                   static_cast<float>(this->devicePixelRatio()),
+                    .usernamePointSize = this->usernamePointSize_,
                 },
                 this->bufferInvalidationQueued_);
 
@@ -847,6 +848,7 @@ void ChannelView::updateScrollbar(const std::vector<MessageLayoutPtr> &messages,
                 .scale = this->scale(),
                 .imageScale = this->scale() *
                               static_cast<float>(this->devicePixelRatio()),
+                .usernamePointSize = this->usernamePointSize_,
             },
             false);
 
@@ -1051,6 +1053,17 @@ void ChannelView::addFromUnderlying(const MessagePtr &message,
     auto copy = message;
     this->channel_->addMessage(copy, MessageContext::Repost, overridingFlags);
     this->messageAddedToChannel(copy);
+}
+
+void ChannelView::setUsernamePointSize(int pointSize)
+{
+    if (this->usernamePointSize_ == pointSize)
+    {
+        return;
+    }
+    this->usernamePointSize_ = pointSize;
+    this->bufferInvalidationQueued_ = true;
+    this->queueLayout();
 }
 
 void ChannelView::setMessageDelay(std::function<int()> delayMs)
@@ -2172,6 +2185,7 @@ void ChannelView::wheelEvent(QWheelEvent *event)
                             .imageScale =
                                 this->scale() *
                                 static_cast<float>(this->devicePixelRatio()),
+                            .usernamePointSize = this->usernamePointSize_,
                         },
                         false);
                     scrollFactor = 1;
@@ -2215,6 +2229,7 @@ void ChannelView::wheelEvent(QWheelEvent *event)
                             .imageScale =
                                 this->scale() *
                                 static_cast<float>(this->devicePixelRatio()),
+                            .usernamePointSize = this->usernamePointSize_,
                         },
                         false);
 

@@ -8,6 +8,8 @@
 #include "messages/Link.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QPen>
 #include <QPoint>
 #include <QRect>
@@ -15,6 +17,7 @@
 
 #include <climits>
 #include <cstdint>
+#include <optional>
 
 class QPainter;
 
@@ -174,6 +177,9 @@ public:
     TextLayoutElement(MessageElement &creator_, QString &text, QSizeF size,
                       QColor color_, FontStyle style_, float scale_);
 
+    /// Draw with this font instead of the style's (Watch chatter names).
+    void setFontOverride(const QFont &font);
+
 protected:
     void addCopyTextToString(QString &str, uint32_t from = 0,
                              uint32_t to = UINT32_MAX) const override;
@@ -186,6 +192,11 @@ protected:
     QColor color_;
     FontStyle style_;
     float scale_;
+    std::optional<QFont> fontOverride_;
+
+private:
+    QFont font() const;
+    QFontMetricsF metrics() const;
 };
 
 // TEXT ICON

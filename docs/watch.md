@@ -168,6 +168,10 @@ with 720px of chat under it.
   jumping to live or un-pausing goes back to that point, not the very
   edge, so they don't stutter. If one still stutters, that stream keeps 2 s
   more from then on (up to 8 s).
+- **Chatter name size**: Settings → Chatterino5 → Chat → *Chatter name
+  size* sets the name at the start of each message in Watch chats to its
+  own point size (0 = same as the chat font). Message text and @mentions
+  keep the normal size; other Chatterino chats aren't affected.
 - **Chat is synced to the video** (on by default): other people's messages
   wait for that pane's ⏱ delay, so reactions show up when you see the
   moment. A small "chat −4.8s" tag on the chat shows it's on. Your own

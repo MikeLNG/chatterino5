@@ -188,6 +188,10 @@ public:
     /// Your own messages, system and moderation messages show at once.
     void setMessageDelay(std::function<int()> delayMs);
 
+    /// Chatterino5 Watch: point size of the chatter name at the start of
+    /// each message; 0 = the normal chat font.
+    void setUsernamePointSize(int pointSize);
+
     void setFilters(const QList<QUuid> &ids);
     QList<QUuid> getFilterIds() const;
     FilterSetPtr getFilterSet() const;
@@ -525,6 +529,7 @@ private:
     std::function<int()> messageDelay_;
     std::deque<DelayedMessage> delayed_;
     QTimer *delayTimer_ = nullptr;
+    int usernamePointSize_ = 0;
 
     std::unordered_set<std::shared_ptr<MessageLayout>> messagesOnScreen_;
 

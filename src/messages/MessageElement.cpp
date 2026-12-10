@@ -768,6 +768,20 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
         auto metrics =
             app->getFonts()->getFontMetrics(this->style_, container.getScale());
 
+        // Chatterino5 Watch: the chatter name at the start of a message can
+        // have its own size.
+        std::optional<QFont> fontOverride;
+        if (ctx.usernamePointSize > 0 &&
+            this->getFlags().has(MessageElementFlag::Username) &&
+            this->style_ == FontStyle::ChatMediumBold)
+        {
+            QFont font =
+                app->getFonts()->getFont(this->style_, container.getScale());
+            font.setPointSizeF(ctx.usernamePointSize * container.getScale());
+            fontOverride = font;
+            metrics = QFontMetricsF(font);
+        }
+
         for (const auto &word : this->words_)
         {
             auto wordId = container.nextWordId();
@@ -783,6 +797,10 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 e->setTrailingSpace(hasTrailingSpace);
                 e->setText(text);
                 e->setWordId(wordId);
+                if (fontOverride)
+                {
+                    e->setFontOverride(*fontOverride);
+                }
 
                 return e;
             };
@@ -816,8 +834,9 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
             // we have to fall back to using horizontalAdvance which has some
             // corner cases when processing whole words (see #5944).
 #ifdef CHATTERINO_WITH_PRIVATE_QT_API
-            auto font =
-                app->getFonts()->getFont(this->style_, container.getScale());
+            auto font = fontOverride ? *fontOverride
+                                     : app->getFonts()->getFont(
+                                           this->style_, container.getScale());
 
             // This code is similar to the one from QTextEngine::elidedText in
             // the mode Qt::ElideRight (because that's essentially what we're

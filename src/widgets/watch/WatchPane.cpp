@@ -497,6 +497,12 @@ WatchPane::WatchPane(int index, QWidget *parent)
             this->updateStreamInfo();
         },
         this->settingSignals_, false);
+    // Chatter names at their own size (Settings → Chatterino5 → Chat)
+    getSettings()->watchUsernameFontSize.connect(
+        [this](int pointSize) {
+            this->chat_->getChannelView().setUsernamePointSize(pointSize);
+        },
+        this->settingSignals_, true);
 
     // Latency: the ⏱ button updates every second; the stream delay (from the
     // playlist's timestamps) every few seconds.

@@ -7,6 +7,8 @@
 #include "widgets/settingspages/GeneralPageView.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
 
+#include <pajlada/signals/signalholder.hpp>
+
 class QLabel;
 class QTimer;
 
@@ -32,6 +34,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
+    pajlada::Signals::SignalHolder settingConnections_;
     void initLayout(GeneralPageView &layout);
     /// Tests every proxy with a live channel: one you're watching, else your
     /// follow with the most viewers.

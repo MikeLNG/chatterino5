@@ -107,6 +107,8 @@ bool MessageLayout::layout(const MessageLayoutContext &ctx,
     this->scale_ = ctx.scale;
     layoutRequired |= this->imageScale_ != ctx.imageScale;
     this->imageScale_ = ctx.imageScale;
+    layoutRequired |= this->usernamePointSize_ != ctx.usernamePointSize;
+    this->usernamePointSize_ = ctx.usernamePointSize;
 
     if (!layoutRequired)
     {

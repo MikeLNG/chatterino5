@@ -667,6 +667,8 @@ public:
     BoolSetting watchShowTitle = {"/watch/showTitle", false};
     /// Delay each pane's chat by its video's ⏱ delay
     BoolSetting watchSyncChat = {"/watch/syncChat", true};
+    /// Point size of chatter names in Watch chats; 0 = like the chat font
+    IntSetting watchUsernameFontSize = {"/watch/usernameFontSize", 0};
     /// Favourite channels (logins): shown first in the Following tab
     QStringSetting watchFavourites = {"/watch/favourites", ""};
     /// Chatterino opens on the Following tab

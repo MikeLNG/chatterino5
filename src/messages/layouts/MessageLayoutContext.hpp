@@ -85,6 +85,9 @@ struct MessageLayoutContext {
     int width = 1;
     float scale = 1;
     float imageScale = 1;
+    /// Chatterino5 Watch: point size for the chatter name at the start of a
+    /// message; 0 = the normal chat font.
+    int usernamePointSize = 0;
 };
 
 }  // namespace chatterino

@@ -471,10 +471,32 @@ size_t TextLayoutElement::getSelectionIndexCount() const
     return this->getText().length() + (this->trailingSpace ? 1 : 0);
 }
 
+void TextLayoutElement::setFontOverride(const QFont &font)
+{
+    this->fontOverride_ = font;
+}
+
+QFont TextLayoutElement::font() const
+{
+    if (this->fontOverride_)
+    {
+        return *this->fontOverride_;
+    }
+    return getApp()->getFonts()->getFont(this->style_, this->scale_);
+}
+
+QFontMetricsF TextLayoutElement::metrics() const
+{
+    if (this->fontOverride_)
+    {
+        return QFontMetricsF(*this->fontOverride_);
+    }
+    return getApp()->getFonts()->getFontMetrics(this->style_, this->scale_);
+}
+
 void TextLayoutElement::paint(QPainter &painter,
                               const MessageColors & /*messageColors*/)
 {
-    auto *app = getApp();
     QString text = this->getText();
     if (text.isRightToLeft() || this->reversedNeutral)
     {
@@ -482,8 +504,8 @@ void TextLayoutElement::paint(QPainter &painter,
     }
 
     painter.setPen(this->color_);
-    auto font = app->getFonts()->getFont(this->style_, this->scale_);
-    auto metrics = app->getFonts()->getFontMetrics(this->style_, this->scale_);
+    auto font = this->font();
+    auto metrics = this->metrics();
 
     painter.setFont(font);
 
@@ -503,9 +525,7 @@ int TextLayoutElement::getMouseOverIndex(QPointF abs) const
         return 0;
     }
 
-    auto *app = getApp();
-
-    auto metrics = app->getFonts()->getFontMetrics(this->style_, this->scale_);
+    auto metrics = this->metrics();
     auto x = this->getRect().left();
 
     for (auto i = 0; i < this->getText().size(); i++)
@@ -538,9 +558,7 @@ int TextLayoutElement::getMouseOverIndex(QPointF abs) const
 
 qreal TextLayoutElement::getXFromIndex(size_t index)
 {
-    auto *app = getApp();
-
-    auto metrics = app->getFonts()->getFontMetrics(this->style_, this->scale_);
+    auto metrics = this->metrics();
 
     if (index <= 0)
     {
