@@ -74,6 +74,10 @@ public:
     ChatPlacement chatPlacement() const;
     /// Sizes video and chat so the video is exactly 16:9.
     void fitVideo();
+    /// The chat's current height (chat below) or width (chat beside), or -1
+    /// while it's hidden.
+    int chatSize() const;
+    bool chatBelow() const;
 
     void setActive(bool active);
 
@@ -111,6 +115,11 @@ private:
     /// jump to live, mute and reload come first.
     void showMenu(const QPoint &globalPos, bool quickControls);
     void updatePlayButton();
+    /// Sizes that make the video 16:9 (ignoring a hidden chat).
+    QList<int> fitSizes() const;
+    /// While dragging the video/chat divider: lock onto another chat's size
+    /// or the 16:9 fit when within reach.
+    void snapChatDivider();
     void showQualityMenu();
     void watchStreamStatus();
     void updateSubscriberState();

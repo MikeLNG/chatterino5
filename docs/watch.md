@@ -121,6 +121,10 @@ with 720px of chat under it.
   line (purple while hovered); double-click one to put it back where the
   layout has it (equal shares). Drag a video/chat divider all the way to the
   edge to hide that chat; drag it back, or use ⋯ → Fit video, to show it.
+- A video/chat divider snaps (turns purple) when its chat gets within 12 px
+  of another stream's chat size (chats on the same kind of side) or of its
+  own 16:9 fit. Drag it with the **right** mouse button, or hold Shift, to
+  move it freely without snapping.
 
 ## Quality
 

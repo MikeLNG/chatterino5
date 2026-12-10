@@ -17,11 +17,14 @@
 #include "widgets/watch/WatchAuth.hpp"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QNetworkReply>
@@ -35,6 +38,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace chatterino::watch {
 
@@ -74,6 +78,115 @@ protected:
         const int x = this->width() / 2;
         const int h = this->height();
         p.drawLine(x, h * 3 / 10, x, h * 7 / 10);
+    }
+};
+
+/// How close (px) a dragged chat divider must get to lock onto a size.
+constexpr int SNAP_DISTANCE = 12;
+
+/// The video/chat divider. Dragging it with the left button snaps the chat
+/// to other chats' sizes (see WatchPane::snapChatDivider); with the right
+/// button (or Shift held) it moves freely. Purple while snapped.
+class ChatSplitterHandle : public QSplitterHandle
+{
+public:
+    ChatSplitterHandle(Qt::Orientation o, QSplitter *parent)
+        : QSplitterHandle(o, parent)
+    {
+    }
+
+    bool freeDrag() const
+    {
+        return this->rightDrag_ ||
+               QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+    }
+
+    void setSnapped(bool snapped)
+    {
+        if (this->snapped_ != snapped)
+        {
+            this->snapped_ = snapped;
+            this->update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        if (this->snapped_)
+        {
+            QPainter(this).fillRect(this->rect(), QColor("#9147ff"));
+            return;
+        }
+        QSplitterHandle::paintEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::RightButton)
+        {
+            this->rightDrag_ = true;
+            this->offset_ = this->pick(event->position().toPoint());
+            event->accept();
+            return;
+        }
+        QSplitterHandle::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        if (this->rightDrag_)
+        {
+            const QPoint inParent = this->parentWidget()->mapFromGlobal(
+                event->globalPosition().toPoint());
+            this->moveSplitter(this->pick(inParent) - this->offset_);
+            event->accept();
+            return;
+        }
+        QSplitterHandle::mouseMoveEvent(event);
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        this->setSnapped(false);
+        if (event->button() == Qt::RightButton && this->rightDrag_)
+        {
+            this->rightDrag_ = false;
+            event->accept();
+            return;
+        }
+        QSplitterHandle::mouseReleaseEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        // Right-drag moves the divider; no menu.
+        event->accept();
+    }
+
+private:
+    int pick(const QPoint &p) const
+    {
+        return this->orientation() == Qt::Horizontal ? p.x() : p.y();
+    }
+
+    bool rightDrag_ = false;
+    bool snapped_ = false;
+    int offset_ = 0;
+};
+
+class ChatSplitter : public QSplitter
+{
+public:
+    explicit ChatSplitter(QWidget *parent)
+        : QSplitter(parent)
+    {
+    }
+
+protected:
+    QSplitterHandle *createHandle() override
+    {
+        return new ChatSplitterHandle(this->orientation(), this);
     }
 };
 
@@ -117,7 +230,7 @@ PaneConfig PaneConfig::fromJson(const QJsonObject &obj)
 WatchPane::WatchPane(int index, QWidget *parent)
     : QWidget(parent)
     , index_(index)
-    , splitter_(new QSplitter(this))
+    , splitter_(new ChatSplitter(this))
     , videoColumn_(new QWidget)
     , header_(new QWidget(this->videoColumn_))
     , channelButton_(makeButton(this->header_, {}, "Change channel"))
@@ -149,6 +262,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
         const auto sizes = this->splitter_->sizes();
         const auto i = this->splitter_->indexOf(this->chat_);
         this->chatCollapsed_ = i >= 0 && i < sizes.size() && sizes[i] == 0;
+        this->snapChatDivider();
     });
     this->splitter_->setHandleWidth(4);
 
@@ -1228,28 +1342,13 @@ ChatPlacement WatchPane::chatPlacement() const
     return this->placement_;
 }
 
-void WatchPane::fitVideo()
+QList<int> WatchPane::fitSizes() const
 {
     const int w = this->splitter_->width();
     const int h = this->splitter_->height();
-    if (w <= 0 || h <= 0)
-    {
-        return;
-    }
-
     const int minChat = 160;
     QList<int> sizes;
-    if (this->chatCollapsed_)
-    {
-        // Keep the chat hidden if it was dragged away.
-        const int total = this->placement_ == ChatPlacement::Below ? h : w;
-        sizes = {total, 0};
-        if (this->placement_ == ChatPlacement::Left)
-        {
-            std::swap(sizes[0], sizes[1]);
-        }
-    }
-    else if (this->placement_ == ChatPlacement::Below)
+    if (this->placement_ == ChatPlacement::Below)
     {
         int videoH = w * 9 / 16 + HEADER_HEIGHT;
         videoH = std::clamp(videoH, 90, std::max(90, h - minChat));
@@ -1268,6 +1367,116 @@ void WatchPane::fitVideo()
             std::swap(sizes[0], sizes[1]);
         }
     }
+    return sizes;
+}
+
+void WatchPane::fitVideo()
+{
+    const int w = this->splitter_->width();
+    const int h = this->splitter_->height();
+    if (w <= 0 || h <= 0)
+    {
+        return;
+    }
+
+    QList<int> sizes;
+    if (this->chatCollapsed_)
+    {
+        // Keep the chat hidden if it was dragged away.
+        const int total = this->placement_ == ChatPlacement::Below ? h : w;
+        sizes = {total, 0};
+        if (this->placement_ == ChatPlacement::Left)
+        {
+            std::swap(sizes[0], sizes[1]);
+        }
+    }
+    else
+    {
+        sizes = this->fitSizes();
+    }
+    this->splitter_->setSizes(sizes);
+}
+
+bool WatchPane::chatBelow() const
+{
+    return this->placement_ == ChatPlacement::Below;
+}
+
+int WatchPane::chatSize() const
+{
+    if (this->chatCollapsed_ || !this->chat_->isVisible())
+    {
+        return -1;
+    }
+    const auto sizes = this->splitter_->sizes();
+    const auto i = this->splitter_->indexOf(this->chat_);
+    if (i < 0 || i >= sizes.size() || sizes[i] <= 0)
+    {
+        return -1;
+    }
+    return sizes[i];
+}
+
+void WatchPane::snapChatDivider()
+{
+    auto *handle =
+        dynamic_cast<ChatSplitterHandle *>(this->splitter_->handle(1));
+    if (handle == nullptr)
+    {
+        return;
+    }
+    const int current = this->chatSize();
+    if (handle->freeDrag() || current < 0)
+    {
+        handle->setSnapped(false);
+        return;
+    }
+
+    // Candidates: this pane's 16:9 fit, and the chats of the other streams
+    // in this window that sit on the same kind of side.
+    const auto chatIndex = this->splitter_->indexOf(this->chat_);
+    QList<int> targets;
+    const auto fit = this->fitSizes();
+    if (chatIndex >= 0 && chatIndex < fit.size())
+    {
+        targets.append(fit[chatIndex]);
+    }
+    for (auto *other : allPanes())
+    {
+        if (other != this && other->window() == this->window() &&
+            other->isVisible() && other->chatBelow() == this->chatBelow())
+        {
+            const int size = other->chatSize();
+            if (size > 0)
+            {
+                targets.append(size);
+            }
+        }
+    }
+
+    int best = -1;
+    for (int t : targets)
+    {
+        if (std::abs(t - current) <= SNAP_DISTANCE &&
+            (best < 0 || std::abs(t - current) < std::abs(best - current)))
+        {
+            best = t;
+        }
+    }
+    handle->setSnapped(best >= 0);
+    if (best < 0 || best == current)
+    {
+        return;
+    }
+
+    auto sizes = this->splitter_->sizes();
+    if (sizes.size() != 2)
+    {
+        return;
+    }
+    const int total = sizes[0] + sizes[1];
+    sizes[chatIndex] = best;
+    sizes[1 - chatIndex] = total - best;
     this->splitter_->setSizes(sizes);
 }
 
