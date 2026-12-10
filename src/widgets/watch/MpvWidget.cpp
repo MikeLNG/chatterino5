@@ -35,7 +35,8 @@ MpvWidget::MpvWidget(QWidget *parent)
     : QOpenGLWidget(parent)
 {
     this->setMinimumSize(64, 36);
-    this->setMouseTracking(false);
+    // Mouse movement shows the play / pause button.
+    this->setMouseTracking(true);
 
     const auto *api = mpvApi();
     if (api == nullptr)
@@ -407,6 +408,12 @@ void MpvWidget::mousePressEvent(QMouseEvent *event)
     if (event->button() == Qt::LeftButton)
     {
         Q_EMIT this->clicked();
+    }
+    else if (event->button() == Qt::RightButton)
+    {
+        Q_EMIT this->contextMenuRequested(event->globalPosition().toPoint());
+        event->accept();
+        return;
     }
     QOpenGLWidget::mousePressEvent(event);
 }

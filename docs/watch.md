@@ -115,7 +115,11 @@ with 720px of chat under it.
   (on a DualUp: 1920px video, 640px chat).
 - Pane **⋯** menu: change channel/quality, swap with another pane, chat
   position, fit video to 16:9, reload.
-- All dividers can be dragged. Drag a video/chat divider all the way to the
+- Right-click a video for the same menu with ⏸ Pause, ⏱ Jump to live,
+  🔇 Mute and ⟳ Reload on top.
+- All dividers can be dragged. The dividers between streams have a visible
+  line (purple while hovered); double-click one to put it back where the
+  layout has it (equal shares). Drag a video/chat divider all the way to the
   edge to hide that chat; drag it back, or use ⋯ → Fit video, to show it.
 
 ## Quality
@@ -127,8 +131,10 @@ with 720px of chat under it.
 
 ## Audio and controls
 
-- Click a video to pause it (a big ▶ shows); click again to play. Playing
-  jumps back to live (it doesn't resume where you paused). The chat keeps
+- Move the mouse over a video and a big round ⏸ fades in at its centre;
+  click it to pause (instantly), and it stays as ▶ while paused. It fades
+  out when the mouse rests. A click elsewhere on the video doesn't pause.
+  Playing jumps back to live (it doesn't resume where you paused). The chat keeps
   scrolling while paused. ⏸ in the purple bar does the same. Jumping back
   is instant (no reload): mpv keeps downloading while paused, so it skips to
   the newest part. After a very long pause (the buffer holds about a minute
@@ -142,7 +148,8 @@ with 720px of chat under it.
   it to jump to live, instantly. Hover for the breakdown. It never speeds
   playback up to catch up.
 - Double-click: full screen (F11). Sound only changes with the mute button,
-  the volume slider or the mouse wheel over a video.
+  the volume slider or the mouse wheel over a video. Clicking a volume
+  slider jumps it straight to that spot.
 - Ctrl+R reloads the last clicked pane, Ctrl+M mutes it, Ctrl+N opens the
   dialog.
 

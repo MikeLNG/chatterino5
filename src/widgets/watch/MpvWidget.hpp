@@ -50,6 +50,7 @@ Q_SIGNALS:
     void bufferingChanged(bool buffering);
     void clicked();
     void doubleClicked();
+    void contextMenuRequested(const QPoint &globalPos);
     void wheelVolume(int delta);
 
 protected:

@@ -7,6 +7,8 @@
 #include "Application.hpp"
 #include "singletons/Settings.hpp"
 #include "widgets/watch/ChannelSuggestions.hpp"
+#include "widgets/watch/JumpSlider.hpp"
+#include "widgets/watch/LayoutPicker.hpp"
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -24,8 +26,8 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
-#include <QRadioButton>
 #include <QSlider>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace chatterino::watch {
@@ -184,9 +186,28 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
              {WatchLayout::Single, WatchLayout::SingleSide, WatchLayout::Dual,
               WatchLayout::DualStacked, WatchLayout::Triple, WatchLayout::Quad})
         {
-            auto *radio = new QRadioButton(layoutName(l));
-            this->layoutGroup_->addButton(radio, static_cast<int>(l));
-            layoutRow->addWidget(radio);
+            // A small picture of the layout, its name underneath.
+            QIcon icon;
+            icon.addPixmap(layoutIcon(l, QSize(72, 45), false, 2.0),
+                           QIcon::Normal, QIcon::Off);
+            icon.addPixmap(layoutIcon(l, QSize(72, 45), true, 2.0),
+                           QIcon::Normal, QIcon::On);
+            auto *button = new QToolButton;
+            button->setIcon(icon);
+            button->setIconSize(QSize(72, 45));
+            button->setText(layoutName(l));
+            button->setToolTip(layoutName(l));
+            button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            button->setCheckable(true);
+            button->setCursor(Qt::PointingHandCursor);
+            button->setStyleSheet(
+                "QToolButton { border: 2px solid transparent; "
+                "border-radius: 6px; padding: 4px; font-size: 11px; }"
+                "QToolButton:hover { background: rgba(255, 255, 255, 18); }"
+                "QToolButton:checked { border-color: #9147ff; "
+                "background: rgba(145, 71, 255, 40); }");
+            this->layoutGroup_->addButton(button, static_cast<int>(l));
+            layoutRow->addWidget(button);
         }
         layoutRow->addStretch(1);
         root->addLayout(layoutRow);
@@ -233,7 +254,7 @@ void WatchDialog::build(bool withLayoutPicker, int rows)
         row.quality = new QComboBox;
         row.quality->addItems(qualityNames());
         row.mute = new QCheckBox("Mute");
-        row.volume = new QSlider(Qt::Horizontal);
+        row.volume = new JumpSlider(Qt::Horizontal);
         row.volume->setRange(0, 100);
         row.volume->setValue(100);
         row.volume->setMinimumWidth(100);

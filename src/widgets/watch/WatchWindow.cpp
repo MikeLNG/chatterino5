@@ -16,6 +16,8 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
@@ -24,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 namespace chatterino::watch {
 
@@ -35,11 +38,90 @@ QPointer<WatchWindow> &instanceRef()
     return window;
 }
 
-QSplitter *makeSplitter(Qt::Orientation o)
+/// The divider between streams: a visible line, purple while hovered;
+/// double-click puts it back.
+class StreamSplitterHandle : public QSplitterHandle
 {
-    auto *s = new QSplitter(o);
+public:
+    StreamSplitterHandle(Qt::Orientation o, QSplitter *parent,
+                         std::function<void(QSplitter *)> onReset)
+        : QSplitterHandle(o, parent)
+        , onReset_(std::move(onReset))
+    {
+        this->setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent * /*event*/) override
+    {
+        QPainter painter(this);
+        painter.fillRect(this->rect(), QColor("#0e0e10"));
+        const QColor line(this->underMouse() ? "#9147ff" : "#4a4a55");
+        if (this->orientation() == Qt::Horizontal)
+        {
+            painter.fillRect(QRect(this->width() / 2 - 1, 0, 2, this->height()),
+                             line);
+        }
+        else
+        {
+            painter.fillRect(QRect(0, this->height() / 2 - 1, this->width(), 2),
+                             line);
+        }
+    }
+
+    void enterEvent(QEnterEvent *event) override
+    {
+        this->update();
+        QSplitterHandle::enterEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        this->update();
+        QSplitterHandle::leaveEvent(event);
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && this->onReset_)
+        {
+            this->onReset_(this->splitter());
+            event->accept();
+            return;
+        }
+        QSplitterHandle::mouseDoubleClickEvent(event);
+    }
+
+private:
+    std::function<void(QSplitter *)> onReset_;
+};
+
+class StreamSplitter : public QSplitter
+{
+public:
+    StreamSplitter(Qt::Orientation o, std::function<void(QSplitter *)> onReset)
+        : QSplitter(o)
+        , onReset_(std::move(onReset))
+    {
+    }
+
+protected:
+    QSplitterHandle *createHandle() override
+    {
+        return new StreamSplitterHandle(this->orientation(), this,
+                                        this->onReset_);
+    }
+
+private:
+    std::function<void(QSplitter *)> onReset_;
+};
+
+QSplitter *makeSplitter(Qt::Orientation o,
+                        std::function<void(QSplitter *)> onReset)
+{
+    auto *s = new StreamSplitter(o, std::move(onReset));
     s->setChildrenCollapsible(false);
-    s->setHandleWidth(5);
+    s->setHandleWidth(8);
     return s;
 }
 
@@ -431,12 +513,17 @@ void WatchWindow::rebuildLayout()
     const auto side =
         this->chatLeft_ ? ChatPlacement::Left : ChatPlacement::Right;
     QSplitter *root = nullptr;
+    auto split = [this](Qt::Orientation o) {
+        return makeSplitter(o, [this](QSplitter *s) {
+            this->resetSplitter(s);
+        });
+    };
 
     switch (this->layout_)
     {
         case WatchLayout::Single:
         case WatchLayout::SingleSide: {
-            root = makeSplitter(Qt::Vertical);
+            root = split(Qt::Vertical);
             auto *p = this->pane(0);
             p->setChatPlacement(this->layout_ == WatchLayout::Single
                                     ? ChatPlacement::Below
@@ -446,7 +533,7 @@ void WatchWindow::rebuildLayout()
         }
 
         case WatchLayout::Dual: {
-            root = makeSplitter(Qt::Horizontal);
+            root = split(Qt::Horizontal);
             for (int i = 0; i < 2; i++)
             {
                 this->pane(i)->setChatPlacement(ChatPlacement::Below);
@@ -457,7 +544,7 @@ void WatchWindow::rebuildLayout()
 
         case WatchLayout::DualStacked: {
             // Two rows, each a video with its chat beside it.
-            root = makeSplitter(Qt::Vertical);
+            root = split(Qt::Vertical);
             for (int i : this->flipRows_ ? std::array{1, 0} : std::array{0, 1})
             {
                 this->pane(i)->setChatPlacement(side);
@@ -467,8 +554,8 @@ void WatchWindow::rebuildLayout()
         }
 
         case WatchLayout::Triple: {
-            root = makeSplitter(Qt::Vertical);
-            auto *pair = makeSplitter(Qt::Horizontal);
+            root = split(Qt::Vertical);
+            auto *pair = split(Qt::Horizontal);
             for (int i = 0; i < 2; i++)
             {
                 this->pane(i)->setChatPlacement(ChatPlacement::Below);
@@ -490,9 +577,9 @@ void WatchWindow::rebuildLayout()
         }
 
         case WatchLayout::Quad: {
-            root = makeSplitter(Qt::Vertical);
-            auto *top = makeSplitter(Qt::Horizontal);
-            auto *bottom = makeSplitter(Qt::Horizontal);
+            root = split(Qt::Vertical);
+            auto *top = split(Qt::Horizontal);
+            auto *bottom = split(Qt::Horizontal);
             for (int i = 0; i < 4; i++)
             {
                 this->pane(i)->setChatPlacement(ChatPlacement::Below);
@@ -526,38 +613,11 @@ void WatchWindow::fitAll()
         return;
     }
 
-    const int w = this->root_->width();
-    const int h = this->root_->height();
-    const int count = this->root_->count();
-
-    if (this->layout_ == WatchLayout::Triple && count == 2)
-    {
-        // The wide row: its video takes ~2/3 of the width at 16:9.
-        int wideH = (w * 2 / 3) * 9 / 16 + 26;
-        wideH = std::clamp(wideH, 120, std::max(120, h - 300));
-        QList<int> sizes{h - wideH, wideH};
-        if (this->flipRows_)
-        {
-            std::swap(sizes[0], sizes[1]);
-        }
-        this->root_->setSizes(sizes);
-    }
-    else if (count > 1)
-    {
-        const int total = this->root_->orientation() == Qt::Vertical ? h : w;
-        this->root_->setSizes(QList<int>(count, total / count));
-    }
-
+    this->resetSplitter(this->root_);
     for (auto *child : this->root_->findChildren<QSplitter *>(
              QString(), Qt::FindDirectChildrenOnly))
     {
-        if (child->count() > 1)
-        {
-            const int total = child->orientation() == Qt::Vertical
-                                  ? child->height()
-                                  : child->width();
-            child->setSizes(QList<int>(child->count(), total / child->count()));
-        }
+        this->resetSplitter(child);
     }
 
     // Let the splitters apply, then make every video 16:9.
@@ -568,6 +628,36 @@ void WatchWindow::fitAll()
             this->panes_[i]->fitVideo();
         }
     });
+}
+
+void WatchWindow::resetSplitter(QSplitter *splitter)
+{
+    if (splitter == nullptr || splitter->count() < 2)
+    {
+        return;
+    }
+
+    const int w = splitter->width();
+    const int h = splitter->height();
+    const int count = splitter->count();
+
+    if (splitter == this->root_ && this->layout_ == WatchLayout::Triple &&
+        count == 2)
+    {
+        // The wide row: its video takes ~2/3 of the width at 16:9.
+        int wideH = (w * 2 / 3) * 9 / 16 + 26;
+        wideH = std::clamp(wideH, 120, std::max(120, h - 300));
+        QList<int> sizes{h - wideH, wideH};
+        if (this->flipRows_)
+        {
+            std::swap(sizes[0], sizes[1]);
+        }
+        splitter->setSizes(sizes);
+        return;
+    }
+
+    const int total = splitter->orientation() == Qt::Vertical ? h : w;
+    splitter->setSizes(QList<int>(count, total / count));
 }
 
 void WatchWindow::setActivePane(int index)

@@ -10,8 +10,10 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/watch/JumpSlider.hpp"
 #include "widgets/watch/MpvLoader.hpp"
 #include "widgets/watch/MpvWidget.hpp"
+#include "widgets/watch/PlayButton.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 
 #include <QApplication>
@@ -127,7 +129,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , pauseButton_(makeButton(this->header_, "⏸", "Pause"))
     , reloadButton_(makeButton(this->header_, "⟳", "Reload stream"))
     , muteButton_(makeButton(this->header_, {}, "Mute"))
-    , volumeSlider_(new QSlider(Qt::Horizontal, this->header_))
+    , volumeSlider_(new JumpSlider(Qt::Horizontal, this->header_))
     , moreButton_(makeButton(this->header_, "⋯", "More"))
     , stack_(new QStackedWidget(this->videoColumn_))
     , video_(new MpvWidget)
@@ -136,8 +138,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
     , chat_(new Split(static_cast<QWidget *>(nullptr)))
     , resolver_(new StreamResolver(this))
     , retryTimer_(new QTimer(this))
-    , clickTimer_(new QTimer(this))
-    , pausedOverlay_(new QLabel("▶", this->video_))
+    , playButton_(new PlayButton(this->video_))
+    , hoverTimer_(new QTimer(this))
 {
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
@@ -316,31 +318,35 @@ WatchPane::WatchPane(int index, QWidget *parent)
                          Q_EMIT this->configChanged();
                      });
     QObject::connect(this->moreButton_, &QToolButton::clicked, this, [this] {
-        this->showMoreMenu();
+        this->showMenu(this->moreButton_->mapToGlobal(
+                           this->moreButton_->rect().bottomLeft()),
+                       false);
     });
 
-    // Click: pause / play. Double-click: full screen (and no pause).
-    this->clickTimer_->setSingleShot(true);
-    this->clickTimer_->setInterval(QApplication::doubleClickInterval());
-    QObject::connect(this->clickTimer_, &QTimer::timeout, this, [this] {
+    // The round button in the middle pauses / plays (instantly). A click
+    // elsewhere on the video only selects the pane; a double-click goes full
+    // screen; a right-click opens the pane's menu.
+    this->playButton_->onClick = [this] {
+        Q_EMIT this->activated(this->index_);
         this->setPaused(!this->paused_);
+    };
+    this->hoverTimer_->setSingleShot(true);
+    this->hoverTimer_->setInterval(1200);
+    QObject::connect(this->hoverTimer_, &QTimer::timeout, this, [this] {
+        this->updatePlayButton();
     });
     QObject::connect(this->video_, &MpvWidget::clicked, this, [this] {
         Q_EMIT this->activated(this->index_);
-        this->clickTimer_->start();
     });
     QObject::connect(this->video_, &MpvWidget::doubleClicked, this, [this] {
-        this->clickTimer_->stop();
         Q_EMIT this->fullscreenRequested();
     });
+    QObject::connect(this->video_, &MpvWidget::contextMenuRequested, this,
+                     [this](const QPoint &pos) {
+                         Q_EMIT this->activated(this->index_);
+                         this->showMenu(pos, true);
+                     });
 
-    this->pausedOverlay_->setAlignment(Qt::AlignCenter);
-    this->pausedOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    this->pausedOverlay_->setStyleSheet(
-        "QLabel { color: white; background: rgba(0, 0, 0, 140); "
-        "border-radius: 40px; font-size: 44px; padding-left: 8px; }");
-    this->pausedOverlay_->setFixedSize(80, 80);
-    this->pausedOverlay_->hide();
     this->video_->installEventFilter(this);
     QObject::connect(
         this->video_, &MpvWidget::wheelVolume, this, [this](int delta) {
@@ -548,11 +554,27 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
         Q_EMIT this->proxySettingsRequested();
         return true;
     }
-    if (watched == this->video_ && event->type() == QEvent::Resize)
+    if (watched == this->video_)
     {
-        this->pausedOverlay_->move(
-            (this->video_->width() - this->pausedOverlay_->width()) / 2,
-            (this->video_->height() - this->pausedOverlay_->height()) / 2);
+        switch (event->type())
+        {
+            case QEvent::Resize:
+                this->playButton_->move(
+                    (this->video_->width() - this->playButton_->width()) / 2,
+                    (this->video_->height() - this->playButton_->height()) / 2);
+                break;
+            case QEvent::MouseMove:
+                // Shown while the mouse moves; fades after it rests.
+                this->hoverTimer_->start();
+                this->updatePlayButton();
+                break;
+            case QEvent::Leave:
+                this->hoverTimer_->stop();
+                this->updatePlayButton();
+                break;
+            default:
+                break;
+        }
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -618,11 +640,8 @@ void WatchPane::setPaused(bool paused)
     this->pauseButton_->setToolTip(paused ? "Play (jumps back to live)"
                                           : "Pause");
 
-    this->pausedOverlay_->move(
-        (this->video_->width() - this->pausedOverlay_->width()) / 2,
-        (this->video_->height() - this->pausedOverlay_->height()) / 2);
-    this->pausedOverlay_->setVisible(paused);
-    this->pausedOverlay_->raise();
+    this->playButton_->setPaused(paused);
+    this->updatePlayButton();
 
     if (paused)
     {
@@ -688,7 +707,8 @@ void WatchPane::startPlayback()
     if (this->paused_)
     {
         this->paused_ = false;
-        this->pausedOverlay_->hide();
+        this->playButton_->setPaused(false);
+        this->updatePlayButton();
         this->pauseButton_->setText("⏸");
         this->pauseButton_->setToolTip("Pause");
         this->video_->setPaused(false);
@@ -1059,9 +1079,38 @@ void WatchPane::showQualityMenu()
         this->qualityButton_->rect().bottomLeft()));
 }
 
-void WatchPane::showMoreMenu()
+void WatchPane::updatePlayButton()
+{
+    // Always shown while paused (so you can tell); otherwise only while the
+    // mouse is moving over the video, or resting on the button itself.
+    const bool hovering =
+        this->video_->underMouse() &&
+        (this->hoverTimer_->isActive() || this->playButton_->isHovered());
+    this->playButton_->setShown(this->video_->isVisible() &&
+                                (this->paused_ || hovering));
+}
+
+void WatchPane::showMenu(const QPoint &globalPos, bool quickControls)
 {
     QMenu menu(this);
+    if (quickControls)
+    {
+        menu.addAction(this->paused_ ? "▶  Play" : "⏸  Pause", this, [this] {
+            this->setPaused(!this->paused_);
+        });
+        menu.addAction("⏱  Jump to live", this, [this] {
+            this->jumpToLive();
+        });
+        menu.addAction(this->config_.muted ? "🔊  Unmute" : "🔇  Mute", this,
+                       [this] {
+                           this->setMuted(!this->config_.muted);
+                           Q_EMIT this->configChanged();
+                       });
+        menu.addAction("⟳  Reload", this, [this] {
+            this->reload();
+        });
+        menu.addSeparator();
+    }
     menu.addAction("Change channel / quality…", this, [this] {
         Q_EMIT this->replaceRequested(this->index_);
     });
@@ -1128,16 +1177,18 @@ void WatchPane::showMoreMenu()
         this->chatCollapsed_ = false;
         this->fitVideo();
     });
-    menu.addAction("Reload", this, [this] {
-        this->reload();
-    });
+    if (!quickControls)
+    {
+        menu.addAction("Reload", this, [this] {
+            this->reload();
+        });
+    }
     menu.addSeparator();
     menu.addAction("Full screen (double-click video)", this, [this] {
         Q_EMIT this->fullscreenRequested();
     });
 
-    menu.exec(
-        this->moreButton_->mapToGlobal(this->moreButton_->rect().bottomLeft()));
+    menu.exec(globalPos);
 }
 
 void WatchPane::setChatPlacement(ChatPlacement placement)
@@ -1223,9 +1274,8 @@ void WatchPane::fitVideo()
 void WatchPane::setActive(bool active)
 {
     this->active_ = active;
-    this->header_->setStyleSheet(
-        active ? "#watchPaneHeader { background: #3a2a5c; }"
-               : "#watchPaneHeader { background: #1f1f23; }");
+    // Every bar is purple; the active pane (Ctrl+R / Ctrl+M) isn't marked.
+    this->header_->setStyleSheet("#watchPaneHeader { background: #3a2a5c; }");
 }
 
 }  // namespace chatterino::watch

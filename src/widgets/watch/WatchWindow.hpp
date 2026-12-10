@@ -57,6 +57,9 @@ private:
     WatchPane *pane(int index);
     void rebuildLayout();
     void fitAll();
+    /// Puts one divider back where the layout has it (equal shares, or the
+    /// wide row's height in Triple).
+    void resetSplitter(QSplitter *splitter);
     void setActivePane(int index);
     void swapPanes(int from, int to);
     void replacePane(int index);

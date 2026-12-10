@@ -29,6 +29,8 @@ class Split;
 
 namespace chatterino::watch {
 
+class PlayButton;
+
 class MpvWidget;
 
 /// What one pane plays. Quality and volume here only apply to the Watch
@@ -105,7 +107,10 @@ private:
     void showVideo();
     void updateHeader();
     void updateMuteButton();
-    void showMoreMenu();
+    /// The ⋯ menu; with quickControls (right-click on the video), pause,
+    /// jump to live, mute and reload come first.
+    void showMenu(const QPoint &globalPos, bool quickControls);
+    void updatePlayButton();
     void showQualityMenu();
     void watchStreamStatus();
     void updateSubscriberState();
@@ -158,9 +163,10 @@ private:
     ResolvedStream resolved_;
     QString currentVariantName_;
     QTimer *retryTimer_;
-    /// Delays a single click (pause) so a double-click (full screen) wins
-    QTimer *clickTimer_;
-    QLabel *pausedOverlay_;
+    /// The big ⏸ / ▶ in the middle of the video, shown on hover
+    PlayButton *playButton_;
+    /// Hides the play button once the mouse rests
+    QTimer *hoverTimer_;
 
     // Latency (the ⏱ button)
     QTimer *latencyTimer_{};

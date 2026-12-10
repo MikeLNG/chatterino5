@@ -722,12 +722,15 @@ set(SOURCE_FILES
         widgets/watch/FollowingFeed.hpp
         widgets/watch/FollowingView.cpp
         widgets/watch/FollowingView.hpp
+        widgets/watch/JumpSlider.hpp
         widgets/watch/LayoutPicker.cpp
         widgets/watch/LayoutPicker.hpp
         widgets/watch/MpvLoader.cpp
         widgets/watch/MpvLoader.hpp
         widgets/watch/MpvWidget.cpp
         widgets/watch/MpvWidget.hpp
+        widgets/watch/PlayButton.cpp
+        widgets/watch/PlayButton.hpp
         widgets/watch/ProxyTable.cpp
         widgets/watch/ProxyTable.hpp
         widgets/watch/StreamResolver.cpp
