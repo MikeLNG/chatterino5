@@ -20,6 +20,7 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
@@ -236,6 +237,9 @@ constexpr double MARGIN_STEP = 2.0;
 constexpr double MAX_MARGIN = 8.0;
 /// Behind live by more than this (past the margin) turns the ⏱ orange.
 constexpr double DRIFT_SECONDS = 3.0;
+/// The play button shows when the mouse is this close to the video's
+/// middle (px).
+constexpr int PLAY_HOVER_RADIUS = 120;
 
 }  // namespace
 
@@ -1518,10 +1522,15 @@ void WatchPane::updateChatDelayLabel()
 void WatchPane::updatePlayButton()
 {
     // Always shown while paused (so you can tell); otherwise only while the
-    // mouse is moving over the video, or resting on the button itself.
-    const bool hovering =
-        this->video_->underMouse() &&
-        (this->hoverTimer_->isActive() || this->playButton_->isHovered());
+    // mouse is moving near the middle of the video (a fixed ring around the
+    // button), or resting on the button itself.
+    const QPoint offset = this->video_->mapFromGlobal(QCursor::pos()) -
+                          this->video_->rect().center();
+    const bool nearMiddle = offset.x() * offset.x() + offset.y() * offset.y() <=
+                            PLAY_HOVER_RADIUS * PLAY_HOVER_RADIUS;
+    const bool hovering = this->video_->underMouse() &&
+                          ((this->hoverTimer_->isActive() && nearMiddle) ||
+                           this->playButton_->isHovered());
     this->playButton_->setShown(this->video_->isVisible() &&
                                 (this->paused_ || hovering));
 }

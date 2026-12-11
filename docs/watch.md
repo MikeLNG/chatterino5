@@ -148,7 +148,8 @@ with 720px of chat under it.
 
 ## Audio and controls
 
-- Move the mouse over a video and a big round ⏸ fades in at its centre;
+- Move the mouse near the middle of a video (within about 120 px) and a
+  big round ⏸ fades in at its centre;
   click it to pause (instantly), and it stays as ▶ while paused. It fades
   out when the mouse rests. A click elsewhere on the video doesn't pause.
   Playing jumps back to live (it doesn't resume where you paused). The chat keeps
