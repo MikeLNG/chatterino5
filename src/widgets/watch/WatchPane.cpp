@@ -237,9 +237,9 @@ constexpr double MARGIN_STEP = 2.0;
 constexpr double MAX_MARGIN = 8.0;
 /// Behind live by more than this (past the margin) turns the ⏱ orange.
 constexpr double DRIFT_SECONDS = 3.0;
-/// The play button shows when the mouse is this close to the video's
-/// middle (px).
-constexpr int PLAY_HOVER_RADIUS = 120;
+/// How visible the play button is while the mouse is over the video but
+/// outside its ring: a hint of where the middle is.
+constexpr double PLAY_HINT_LEVEL = 0.25;
 
 }  // namespace
 
@@ -1521,18 +1521,31 @@ void WatchPane::updateChatDelayLabel()
 
 void WatchPane::updatePlayButton()
 {
-    // Always shown while paused (so you can tell); otherwise only while the
-    // mouse is moving near the middle of the video (a fixed ring around the
-    // button), or resting on the button itself.
+    // Solid while paused (so you can tell) or while the mouse moves inside
+    // the ring around the middle; a faint hint while it moves anywhere else
+    // over the video; hidden once the mouse rests or leaves.
     const QPoint offset = this->video_->mapFromGlobal(QCursor::pos()) -
                           this->video_->rect().center();
-    const bool nearMiddle = offset.x() * offset.x() + offset.y() * offset.y() <=
-                            PLAY_HOVER_RADIUS * PLAY_HOVER_RADIUS;
-    const bool hovering = this->video_->underMouse() &&
-                          ((this->hoverTimer_->isActive() && nearMiddle) ||
-                           this->playButton_->isHovered());
-    this->playButton_->setShown(this->video_->isVisible() &&
-                                (this->paused_ || hovering));
+    const int ring = PlayButton::RING_RADIUS;
+    const bool inRing =
+        offset.x() * offset.x() + offset.y() * offset.y() <= ring * ring;
+    const bool moving =
+        this->video_->underMouse() &&
+        (this->hoverTimer_->isActive() || this->playButton_->isHovered());
+    double level = 0;
+    if (this->video_->isVisible())
+    {
+        if (this->paused_ ||
+            (moving && (inRing || this->playButton_->isHovered())))
+        {
+            level = 1;
+        }
+        else if (moving)
+        {
+            level = PLAY_HINT_LEVEL;
+        }
+    }
+    this->playButton_->setLevel(level);
 }
 
 void WatchPane::showMenu(const QPoint &globalPos, bool quickControls)

@@ -8,12 +8,17 @@ class QVariantAnimation;
 
 namespace chatterino::watch {
 
-/// The big round ⏸ / ▶ button in the middle of a video. It fades in while
-/// the mouse is over the video, grows when pointed at, and pops when
+/// The big round ⏸ / ▶ button in the middle of a video. The whole ring
+/// around it (RING_RADIUS) is clickable. Faint while the mouse is anywhere
+/// over the video, solid inside the ring; grows when pointed at, pops when
 /// clicked.
 class PlayButton : public QWidget
 {
 public:
+    /// Clicks and hovering count anywhere within this distance of the
+    /// middle (px).
+    static constexpr int RING_RADIUS = 120;
+
     explicit PlayButton(QWidget *parent);
 
     /// Called on click.
@@ -22,9 +27,8 @@ public:
     /// Shows ▶ while paused, ⏸ while playing.
     void setPaused(bool paused);
 
-    /// Fades in or out.
-    void setShown(bool shown);
-    bool isShown() const;
+    /// Fades to this opacity: 0 = hidden, a little = a hint, 1 = solid.
+    void setLevel(double level);
 
     /// Whether the mouse is over the button itself.
     bool isHovered() const;
@@ -44,7 +48,7 @@ private:
     bool paused_ = false;
     bool hovered_ = false;
     bool pressed_ = false;
-    bool shown_ = false;
+    double level_ = 0;
     qreal opacity_ = 0;
     qreal scale_ = 1;
 

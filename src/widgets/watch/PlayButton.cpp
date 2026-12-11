@@ -10,7 +10,9 @@ namespace chatterino::watch {
 
 namespace {
 
-constexpr int SIZE = 100;
+/// The widget covers the whole clickable ring.
+constexpr int SIZE = PlayButton::RING_RADIUS * 2;
+/// The visible button.
 constexpr qreal RADIUS = 34;
 constexpr qreal HOVER_SCALE = 1.12;
 
@@ -33,7 +35,7 @@ PlayButton::PlayButton(QWidget *parent)
                          this->update();
                      });
     QObject::connect(this->fade_, &QVariantAnimation::finished, this, [this] {
-        if (!this->shown_)
+        if (this->level_ <= 0)
         {
             this->hide();
         }
@@ -52,28 +54,24 @@ void PlayButton::setPaused(bool paused)
     this->update();
 }
 
-void PlayButton::setShown(bool shown)
+void PlayButton::setLevel(double level)
 {
-    if (this->shown_ == shown)
+    if (qFuzzyCompare(this->level_ + 1, level + 1))
     {
         return;
     }
-    this->shown_ = shown;
-    if (shown)
+    const bool fadingIn = level > this->level_;
+    this->level_ = level;
+    if (level > 0)
     {
         this->show();
         this->raise();
     }
     this->fade_->stop();
     this->fade_->setStartValue(this->opacity_);
-    this->fade_->setEndValue(shown ? 1.0 : 0.0);
-    this->fade_->setDuration(shown ? 150 : 400);
+    this->fade_->setEndValue(level);
+    this->fade_->setDuration(fadingIn ? 150 : 400);
     this->fade_->start();
-}
-
-bool PlayButton::isShown() const
-{
-    return this->shown_;
 }
 
 bool PlayButton::isHovered() const
@@ -83,8 +81,9 @@ bool PlayButton::isHovered() const
 
 bool PlayButton::inCircle(const QPointF &pos) const
 {
+    // The whole ring counts, not just the drawn button.
     const QPointF d = pos - QPointF(SIZE / 2.0, SIZE / 2.0);
-    const qreal r = RADIUS * HOVER_SCALE;
+    const qreal r = RING_RADIUS;
     return d.x() * d.x() + d.y() * d.y() <= r * r;
 }
 
@@ -108,9 +107,17 @@ void PlayButton::paintEvent(QPaintEvent * /*event*/)
     const QPointF c(SIZE / 2.0, SIZE / 2.0);
     const qreal r = RADIUS * this->scale_;
 
-    painter.setPen(this->hovered_ ? QPen(QColor(255, 255, 255, 120), 2)
-                                  : Qt::NoPen);
-    painter.setBrush(QColor(0, 0, 0, this->hovered_ ? 200 : 140));
+    // Soft shadow, so it stands out on bright, busy video.
+    painter.setPen(Qt::NoPen);
+    for (int i = 6; i >= 1; i--)
+    {
+        painter.setBrush(QColor(0, 0, 0, 14));
+        painter.drawEllipse(c, r + i, r + i);
+    }
+    // The disc, with a thin white outline.
+    painter.setPen(QPen(QColor(255, 255, 255, this->hovered_ ? 230 : 170),
+                        this->hovered_ ? 2.0 : 1.5));
+    painter.setBrush(QColor(0, 0, 0, this->hovered_ ? 200 : 150));
     painter.drawEllipse(c, r, r);
 
     painter.setPen(Qt::NoPen);

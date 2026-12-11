@@ -147,10 +147,12 @@ with 720px of chat under it.
 
 ## Audio and controls
 
-- Move the mouse near the middle of a video (within about 120 px) and a
-  big round ⏸ fades in at its centre;
-  click it to pause (instantly), and it stays as ▶ while paused. It fades
-  out when the mouse rests. A click elsewhere on the video doesn't pause.
+- Moving the mouse over a video shows a faint round ⏸ in the middle; it
+  goes solid within about 120 px of the middle, where the cursor becomes a
+  hand. A click **anywhere in that ring** pauses (instantly), and it stays
+  as ▶ while paused. It fades out when the mouse rests. A click outside the
+  ring doesn't pause. It has a white outline and a soft shadow so it shows
+  up on busy video.
   Playing jumps back to live (it doesn't resume where you paused). The chat keeps
   scrolling while paused. ⏸ in the player bar does the same. Jumping back
   is instant (no reload): mpv keeps downloading while paused, so it skips to
