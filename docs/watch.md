@@ -72,11 +72,10 @@ colours. The rest of the settings are plain Chatterino.
 - The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
   in the window's title bar.
 - Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
-  viewers, the **channel**, the category, then the playing quality and
-  proxy, and ⋯. Faint lines separate the items.
+  viewers, the **channel**, the category, **Source ▾** (quality), then
+  the playing quality and proxy, ⚑ and ⋯. Faint lines separate the items.
 - Under each video is a dark grey player bar: ⏸/▶ and ⟳ reload on the
-  left; 🔊 mute, volume, **Source ▾** (quality) and ⛶ full screen on the
-  right.
+  left; 🔊 mute, volume and ⛶ full screen on the right.
 - The stream title is off by
   default (Settings → Chatterino5 → *Show the stream title*); hovering the
   bar shows it either way.

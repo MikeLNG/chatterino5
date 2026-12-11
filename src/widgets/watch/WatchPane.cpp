@@ -352,8 +352,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->viewersLabel_ = new QLabel(this->header_);
     this->viewersLabel_->setStyleSheet("color: #d8d8e0;");
     this->viewersLabel_->setMinimumWidth(1);
-    // ⏱ delay │ 🔴 uptime │ viewers │ name │ category │ title … quality ·
-    // proxy │ ⋯   (the player controls are in the bar under the video)
+    // ⏱ delay │ 🔴 uptime │ viewers │ name │ category │ title … Source ▾ │
+    // quality · proxy │ ⚑ ⋯   (player controls are in the bar under the video)
     this->latencyButton_->setMinimumWidth(
         this->latencyButton_->fontMetrics().horizontalAdvance("⏱ 88.88s") + 12);
     hl->addWidget(this->latencyButton_);
@@ -368,6 +368,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->channelButton_);
     addItem(this->categoryLabel_);
     addItem(this->infoLabel_, 1);
+    addItem(this->qualityButton_);
     addItem(this->statusLabel_);
     this->recLabel_ = new QLabel(this->header_);
     this->recLabel_->setStyleSheet("color: #ff4d4d; font-weight: bold;");
@@ -389,7 +390,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     });
 
     // Player bar under the video, like a normal video player:
-    // ⏸ ⟳ ………… 🔊 volume │ Source ▾ ⛶
+    // ⏸ ⟳ ………… 🔊 volume │ ⛶
     this->controls_ = new QWidget(this->videoColumn_);
     this->controls_->setObjectName("watchPaneControls");
     this->controls_->setAttribute(Qt::WA_StyledBackground);
@@ -412,7 +413,6 @@ WatchPane::WatchPane(int index, QWidget *parent)
         cl->addWidget(this->muteButton_);
         cl->addWidget(this->volumeSlider_);
         cl->addWidget(new BarSeparator(this->controls_));
-        cl->addWidget(this->qualityButton_);
         cl->addWidget(this->fullscreenButton_);
     }
     QObject::connect(this->fullscreenButton_, &QToolButton::clicked, this,
