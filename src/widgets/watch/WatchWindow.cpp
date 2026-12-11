@@ -686,16 +686,17 @@ void WatchWindow::updateTitleSpacer()
         videoRight =
             std::max(videoRight, this->panes_[i]->videoRightInWindow());
     }
-    // The spacer's right edge doesn't move (minimise / maximise / close sit
-    // there), so its width is what puts the labels' end at videoRight.
-    const int spacerRight =
-        this->titleSpacer_->mapTo(this, QPoint(this->titleSpacer_->width(), 0))
-            .x();
-    const int width =
-        videoRight > 0 ? std::max(0, spacerRight - videoRight) : 0;
-    if (width != this->titleSpacer_->width())
+    // Room between the video's right edge and minimise / maximise / close.
+    // The spacer gets at most that (less if the labels need the room), so
+    // the labels end where the video ends.
+    const int target =
+        videoRight > 0
+            ? std::max(
+                  0, this->width() - this->titleBarControlsWidth() - videoRight)
+            : 0;
+    if (target != this->titleSpacer_->maximumWidth())
     {
-        this->titleSpacer_->setFixedWidth(width);
+        this->titleSpacer_->setMaximumWidth(target);
     }
 }
 

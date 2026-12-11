@@ -77,6 +77,8 @@ public:
     /// An empty, draggable gap in the title bar, inserted where the next
     /// label would go (so labels added afterwards sit left of it).
     QWidget *addTitleBarSpacer();
+    /// Width of minimise / maximise / close.
+    int titleBarControlsWidth() const;
 
     void moveTo(QPoint point, widgets::BoundsChecking mode);
 

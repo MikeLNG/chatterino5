@@ -725,11 +725,29 @@ void BaseWindow::appendTitlebarButton(Button *button)
 
 QWidget *BaseWindow::addTitleBarSpacer()
 {
+    // It takes the free room up to its maximum width (set by the caller),
+    // and shrinks to nothing before anything else when room runs out.
     auto *spacer = new QWidget;
-    spacer->setFixedWidth(0);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    spacer->setMinimumWidth(0);
+    spacer->setMaximumWidth(0);
     spacer->setAttribute(Qt::WA_TransparentForMouseEvents);
-    this->ui_.titlebarBox->insertWidget(1, spacer);
+    this->ui_.titlebarBox->insertWidget(1, spacer, 100);
     return spacer;
+}
+
+int BaseWindow::titleBarControlsWidth() const
+{
+    int width = 0;
+    for (const auto *widget : this->ui_.buttons)
+    {
+        if (dynamic_cast<const TitleBarButton *>(widget) != nullptr &&
+            widget->isVisible())
+        {
+            width += widget->width();
+        }
+    }
+    return width;
 }
 
 LabelButton *BaseWindow::addTitleBarLabel(std::function<void()> onClicked)
