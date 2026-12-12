@@ -13,6 +13,8 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace chatterino::watch {
 
 namespace {
@@ -33,6 +35,14 @@ LayoutCell video(int pos, qreal x, qreal y, qreal w, qreal h)
 LayoutCell chat(int pos, qreal x, qreal y, qreal w, qreal h)
 {
     return {false, pos, QRectF(x / 100, y / 100, w / 100, h / 100)};
+}
+
+/// The red ✕ in the top right of a box.
+QRectF removeRect(const QRectF &box)
+{
+    const qreal d =
+        std::clamp(std::min(box.width(), box.height()) * 0.55, 11.0, 16.0);
+    return {box.right() - d - 2, box.y() + 2, d, d};
 }
 
 QRectF scaled(const QRectF &r, const QRectF &into)
@@ -201,9 +211,15 @@ void LayoutDiagram::setPositionColours(bool enabled)
     this->QWidget::update();
 }
 
-void LayoutDiagram::setBottomReserve(int pixels)
+void LayoutDiagram::setDimmed(bool dimmed)
 {
-    this->bottomReserve_ = pixels;
+    this->dimmed_ = dimmed;
+    this->QWidget::update();
+}
+
+void LayoutDiagram::setRemovable(bool removable)
+{
+    this->removable_ = removable;
     this->QWidget::update();
 }
 
@@ -270,38 +286,72 @@ void LayoutDiagram::paintEvent(QPaintEvent * /*event*/)
         bool hovered = this->clickable_ && cell.position == this->hovered_;
         if (this->coloured_)
         {
-            // Filled boxes in their colour, empty ones a dim tint of it.
+            // The Watch dialog's layout pictures: the selected layout shows
+            // filled positions in their colour (empty ones a dim tint of
+            // it); the others stay grey. A stream waiting for a position
+            // previews its colour on the hovered box.
             const auto colour = positionColour(cell.position);
-            QColor fill = colour;
-            if (name.isEmpty())
+            const bool placingHere = hovered && !this->placing_.isEmpty();
+            const bool filled = !this->dimmed_ && !name.isEmpty();
+            QColor fill;
+            if (placingHere || filled)
             {
-                fill = EMPTY;
-                fill = QColor((fill.red() * 3 + colour.red()) / 4,
-                              (fill.green() * 3 + colour.green()) / 4,
-                              (fill.blue() * 3 + colour.blue()) / 4);
+                fill = colour;
+            }
+            else if (this->dimmed_)
+            {
+                fill = MINI_VIDEO;
             }
             else
             {
-                fill = colour.darker(150);
+                fill = QColor((EMPTY.red() * 3 + colour.red()) / 4,
+                              (EMPTY.green() * 3 + colour.green()) / 4,
+                              (EMPTY.blue() * 3 + colour.blue()) / 4);
             }
-            if (hovered)
+            if (hovered && !placingHere)
             {
-                fill = fill.lighter(135);
+                fill = fill.lighter(125);
             }
             painter.fillRect(r, fill);
-            painter.setPen(QPen(colour, 2));
-            painter.drawRect(r.adjusted(1, 1, -1, -1));
-            if (mine || (hovered && !this->placing_.isEmpty()))
+            if (!this->dimmed_ || placingHere)
             {
-                painter.setPen(QPen(Qt::white, 3));
-                painter.drawRect(r.adjusted(2, 2, -2, -2));
+                painter.setPen(QPen(colour.lighter(130), 1.5));
+                painter.drawRect(r.adjusted(0.75, 0.75, -0.75, -0.75));
             }
-            if (hovered && !this->placing_.isEmpty())
+            if (mine)
             {
-                // Preview the stream that is waiting for a position.
-                name = this->placing_;
+                painter.setPen(QPen(Qt::white, 2));
+                painter.drawRect(r.adjusted(1.5, 1.5, -1.5, -1.5));
             }
-            r.setBottom(r.bottom() - this->bottomReserve_);
+
+            if (filled || placingHere || mine)
+            {
+                QFont f = base;
+                f.setBold(true);
+                f.setPixelSize(std::clamp(int(r.height() * 0.55), 8, 16));
+                painter.setFont(f);
+                painter.setPen(Qt::white);
+                painter.drawText(r, Qt::AlignCenter,
+                                 QString::number(cell.position));
+            }
+
+            if (this->removable_ && hovered && filled &&
+                this->placing_.isEmpty())
+            {
+                // A red ✕ to empty this position.
+                const auto x = removeRect(r);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(QColor(0xe9, 0x19, 0x16));
+                painter.drawEllipse(x);
+                painter.setPen(
+                    QPen(Qt::white, 1.6, Qt::SolidLine, Qt::RoundCap));
+                const auto in = x.adjusted(x.width() * 0.3, x.height() * 0.3,
+                                           -x.width() * 0.3, -x.height() * 0.3);
+                painter.drawLine(in.topLeft(), in.bottomRight());
+                painter.drawLine(in.topRight(), in.bottomLeft());
+                painter.setBrush(Qt::NoBrush);
+            }
+            continue;
         }
         else
         {
@@ -380,10 +430,22 @@ void LayoutDiagram::mousePressEvent(QMouseEvent *event)
     int pos = this->positionAt(event->pos());
     if (pos == 0)
     {
+        if (event->button() == Qt::LeftButton)
+        {
+            Q_EMIT this->backgroundClicked();
+        }
         return;
     }
     if (event->button() == Qt::LeftButton)
     {
+        const bool filled = !this->dimmed_ && this->slots_.contains(pos);
+        if (this->removable_ && filled && this->placing_.isEmpty() &&
+            removeRect(QRectF(this->videoRect(pos)))
+                .contains(event->position()))
+        {
+            Q_EMIT this->positionRemoveClicked(pos);
+            return;
+        }
         Q_EMIT this->positionClicked(pos);
     }
     else if (event->button() == Qt::RightButton)

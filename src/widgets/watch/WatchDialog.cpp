@@ -42,7 +42,7 @@ namespace {
 
 constexpr int MAX_RECENT = 40;
 constexpr int MAX_POSITIONS = 4;
-constexpr int SLOT_STRIP_HEIGHT = 26;
+const QSize LAYOUT_PICTURE(120, 75);
 constexpr int SEARCH_DELAY_MS = 300;
 constexpr int SEARCH_RESULTS = 20;
 
@@ -149,22 +149,25 @@ WatchDialog::WatchDialog(const WatchRequest &prefill, QWidget *parent)
     , layout_(prefill.layout)
 {
     this->setWindowTitle("Watch");
-    this->build(true);
 
     for (int i = 0; i < prefill.panes.size() && i < MAX_POSITIONS; i++)
     {
         const auto &config = prefill.panes[i];
-        if (!config.channel.isEmpty())
+        const auto login = config.channel.toLower();
+        if (login.isEmpty())
         {
-            this->assigned_[i + 1] = config.channel.toLower();
+            continue;
         }
-        auto &slot = this->slotControls_[i + 1];
-        slot.mute->setChecked(config.muted);
-        slot.volume->setValue(config.volume);
+        this->assigned_[i + 1] = login;
+        StreamSettings settings;
+        settings.muted = config.muted;
+        settings.volume = config.volume;
+        this->settings_.insert(login, settings);
     }
 
+    this->build(true);
     this->setLayoutChoice(prefill.layout);
-    this->resize(940, 700);
+    this->resize(940, 720);
 }
 
 WatchDialog::WatchDialog(int paneIndex, const PaneConfig &current,
@@ -174,20 +177,23 @@ WatchDialog::WatchDialog(int paneIndex, const PaneConfig &current,
     , replaceIndex_(paneIndex)
 {
     this->setWindowTitle(QStringLiteral("Replace pane %1").arg(paneIndex + 1));
-    this->build(false);
+    this->replaceQuality_ = current.quality;
 
-    if (!current.channel.isEmpty())
+    const auto login = current.channel.toLower();
+    if (!login.isEmpty())
     {
-        this->assigned_[1] = current.channel.toLower();
+        this->assigned_[1] = login;
+        StreamSettings settings;
+        settings.quality = current.quality;
+        settings.qualityTouched = true;
+        settings.muted = current.muted;
+        settings.volume = current.volume;
+        this->settings_.insert(login, settings);
     }
-    auto &slot = this->slotControls_[1];
-    slot.quality->setCurrentText(current.quality);
-    slot.qualityTouched = true;
-    slot.mute->setChecked(current.muted);
-    slot.volume->setValue(current.volume);
 
-    this->setLayoutChoice(WatchLayout::SingleSide);
-    this->resize(860, 600);
+    this->build(false);
+    this->setLayoutChoice(WatchLayout::Single);
+    this->resize(820, 620);
 }
 
 void WatchDialog::build(bool withLayoutPicker)
@@ -196,56 +202,81 @@ void WatchDialog::build(bool withLayoutPicker)
 
     if (withLayoutPicker)
     {
-        auto *title = new QLabel("<b>Layout</b>");
-        root->addWidget(title);
+        root->addWidget(
+            new QLabel("<b>Layout</b> · click a stream, then the box for it"));
 
         auto *layoutRow = new QHBoxLayout;
-        this->layoutGroup_ = new QButtonGroup(this);
+        layoutRow->setSpacing(6);
         for (auto l : allLayouts())
         {
-            // A small picture of the layout, its name underneath.
-            QIcon icon;
-            icon.addPixmap(layoutIcon(l, QSize(72, 45), false, 2.0),
-                           QIcon::Normal, QIcon::Off);
-            icon.addPixmap(layoutIcon(l, QSize(72, 45), true, 2.0),
-                           QIcon::Normal, QIcon::On);
-            auto *button = new QToolButton;
-            button->setIcon(icon);
-            button->setIconSize(QSize(72, 45));
-            button->setText(layoutName(l));
-            button->setToolTip(layoutName(l));
-            button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-            button->setCheckable(true);
-            button->setCursor(Qt::PointingHandCursor);
-            button->setStyleSheet(
-                "QToolButton { border: 2px solid transparent; "
-                "border-radius: 6px; padding: 4px; font-size: 11px; }"
-                "QToolButton:hover { background: rgba(255, 255, 255, 18); }"
-                "QToolButton:checked { border-color: #9147ff; "
-                "background: rgba(145, 71, 255, 40); }");
-            this->layoutGroup_->addButton(button, static_cast<int>(l));
-            layoutRow->addWidget(button);
+            // A picture of the layout (its boxes are the positions), its
+            // name underneath.
+            LayoutTile t;
+            t.layout = l;
+            t.tile = new QWidget;
+            t.tile->setObjectName("layoutTile");
+            t.tile->setCursor(Qt::PointingHandCursor);
+            t.tile->setToolTip(layoutName(l));
+            t.tile->installEventFilter(this);
+            auto *v = new QVBoxLayout(t.tile);
+            v->setContentsMargins(6, 6, 6, 4);
+            v->setSpacing(3);
+
+            t.diagram = new LayoutDiagram;
+            t.diagram->setFixedSize(LAYOUT_PICTURE);
+            t.diagram->setLayoutKind(l);
+            t.diagram->setCompact(true);
+            t.diagram->setClickable(true);
+            t.diagram->setPositionColours(true);
+            t.diagram->setRemovable(true);
+            v->addWidget(t.diagram, 0, Qt::AlignHCenter);
+
+            auto *name = new QLabel(layoutName(l));
+            name->setAlignment(Qt::AlignCenter);
+            name->setStyleSheet("font-size: 11px;");
+            v->addWidget(name);
+
+            QObject::connect(t.diagram, &LayoutDiagram::positionClicked, this,
+                             [this, l](int position) {
+                                 this->positionClicked(l, position);
+                             });
+            QObject::connect(t.diagram, &LayoutDiagram::backgroundClicked, this,
+                             [this, l] {
+                                 this->setLayoutChoice(l);
+                             });
+            QObject::connect(t.diagram, &LayoutDiagram::positionRightClicked,
+                             this, [this, l](int position) {
+                                 if (l == this->layout_)
+                                 {
+                                     this->clearPosition(position);
+                                 }
+                             });
+            QObject::connect(t.diagram, &LayoutDiagram::positionRemoveClicked,
+                             this, [this](int position) {
+                                 this->clearPosition(position);
+                             });
+
+            layoutRow->addWidget(t.tile);
+            this->layoutTiles_.append(t);
         }
         layoutRow->addStretch(1);
         root->addLayout(layoutRow);
 
+        this->hint_ = new QLabel;
+        this->hint_->setWordWrap(true);
+        root->addWidget(this->hint_);
+
         this->makeDefault_ = new QCheckBox(
             "Make this layout my default (for clicks in the Following tab)");
         root->addWidget(this->makeDefault_);
-
-        QObject::connect(
-            this->layoutGroup_, &QButtonGroup::idClicked, this, [this](int id) {
-                this->setLayoutChoice(static_cast<WatchLayout>(id));
-            });
-        root->addSpacing(6);
+        root->addSpacing(4);
     }
-
-    auto *columns = new QHBoxLayout;
-    root->addLayout(columns, 1);
-
-    // Left: streams to pick from.
-    auto *left = new QVBoxLayout;
-    columns->addLayout(left, 3);
+    else
+    {
+        this->hint_ = new QLabel;
+        this->hint_->setWordWrap(true);
+        root->addWidget(this->hint_);
+    }
 
     auto scrollFor = [](CardGrid *grid) {
         auto *scroll = new QScrollArea;
@@ -262,21 +293,21 @@ void WatchDialog::build(bool withLayoutPicker)
     this->liveStatus_ = new QLabel;
     this->liveStatus_->setStyleSheet("color: gray;");
     liveTitle->addWidget(this->liveStatus_);
-    left->addLayout(liveTitle);
+    root->addLayout(liveTitle);
 
     this->liveGrid_ = new CardGrid;
     this->liveGrid_->onCardCreated = [this](StreamCard *card) {
         this->setupCard(card);
     };
-    left->addWidget(scrollFor(this->liveGrid_), 3);
+    root->addWidget(scrollFor(this->liveGrid_), 3);
 
-    left->addSpacing(4);
-    left->addWidget(new QLabel("<b>Other channels</b>"));
+    root->addSpacing(4);
+    root->addWidget(new QLabel("<b>Other channels</b>"));
     this->searchBox_ = new QLineEdit;
     this->searchBox_->setPlaceholderText(
         "Type a channel name (Enter puts the first match in a position)");
     this->searchBox_->setClearButtonEnabled(true);
-    left->addWidget(this->searchBox_);
+    root->addWidget(this->searchBox_);
 
     this->searchGrid_ = new CardGrid;
     this->searchGrid_->setEmptyText(
@@ -284,7 +315,7 @@ void WatchDialog::build(bool withLayoutPicker)
     this->searchGrid_->onCardCreated = [this](StreamCard *card) {
         this->setupCard(card);
     };
-    left->addWidget(scrollFor(this->searchGrid_), 2);
+    root->addWidget(scrollFor(this->searchGrid_), 2);
 
     this->searchTimer_ = new QTimer(this);
     this->searchTimer_->setSingleShot(true);
@@ -309,92 +340,11 @@ void WatchDialog::build(bool withLayoutPicker)
         }
     });
 
-    // Right: where they go.
-    auto *right = new QVBoxLayout;
-    columns->addSpacing(8);
-    columns->addLayout(right, 2);
-
-    right->addWidget(new QLabel(
-        this->replaceMode_
-            ? QStringLiteral("<b>Pane %1</b>").arg(this->replaceIndex_ + 1)
-            : QStringLiteral("<b>Positions</b>")));
-    this->diagram_ = new LayoutDiagram;
-    this->diagram_->setClickable(true);
-    this->diagram_->setPositionColours(true);
-    this->diagram_->setBottomReserve(SLOT_STRIP_HEIGHT + 4);
-    this->diagram_->setMinimumSize(340, 260);
-    this->diagram_->installEventFilter(this);
-    right->addWidget(this->diagram_, 1);
-
-    QObject::connect(this->diagram_, &LayoutDiagram::positionClicked, this,
-                     &WatchDialog::positionClicked);
-    QObject::connect(this->diagram_, &LayoutDiagram::positionRightClicked, this,
-                     &WatchDialog::clearPosition);
-
-    for (int position = 1; position <= MAX_POSITIONS; position++)
-    {
-        Slot slot;
-        slot.strip = new QWidget(this->diagram_);
-        slot.strip->setObjectName("slotStrip");
-        slot.strip->setStyleSheet(
-            "#slotStrip { background: rgba(0, 0, 0, 120); "
-            "border-radius: 4px; }");
-        auto *row = new QHBoxLayout(slot.strip);
-        row->setContentsMargins(3, 2, 3, 2);
-        row->setSpacing(3);
-
-        slot.quality = new QComboBox;
-        slot.quality->addItems(qualityNames());
-        slot.quality->setToolTip("Quality");
-        slot.quality->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-        row->addWidget(slot.quality);
-
-        slot.mute = new QToolButton;
-        slot.mute->setCheckable(true);
-        slot.mute->setAutoRaise(true);
-        slot.mute->setText("🔊");
-        slot.mute->setToolTip("Mute");
-        QObject::connect(slot.mute, &QToolButton::toggled, slot.mute,
-                         [mute = slot.mute](bool muted) {
-                             mute->setText(muted ? "🔇" : "🔊");
-                         });
-        row->addWidget(slot.mute);
-
-        slot.volume = new JumpSlider(Qt::Horizontal);
-        slot.volume->setRange(0, 100);
-        slot.volume->setValue(100);
-        slot.volume->setToolTip("Volume");
-        row->addWidget(slot.volume, 1);
-
-        slot.clear = new QToolButton(this->diagram_);
-        slot.clear->setText("✕");
-        slot.clear->setAutoRaise(true);
-        slot.clear->setCursor(Qt::PointingHandCursor);
-        slot.clear->setToolTip("Empty this position (or right-click it)");
-        slot.clear->setStyleSheet(
-            "QToolButton { background: rgba(0, 0, 0, 140); color: white; "
-            "border-radius: 4px; padding: 0 4px; }"
-            "QToolButton:hover { background: rgba(0, 0, 0, 210); }");
-        QObject::connect(slot.clear, &QToolButton::clicked, this,
-                         [this, position] {
-                             this->clearPosition(position);
-                         });
-
-        QObject::connect(
-            slot.quality, &QComboBox::activated, this, [this, position] {
-                this->slotControls_[position].qualityTouched = true;
-            });
-        this->slotControls_.insert(position, slot);
-    }
-
-    this->hint_ = new QLabel;
-    this->hint_->setWordWrap(true);
-    right->addWidget(this->hint_);
-
+    auto *bottom = new QHBoxLayout;
     this->qualityHint_ = new QLabel;
     this->qualityHint_->setWordWrap(true);
     this->qualityHint_->setStyleSheet("color: gray;");
-    right->addWidget(this->qualityHint_);
+    bottom->addWidget(this->qualityHint_, 1);
 
     auto *buttons = new QDialogButtonBox;
     auto *watch = buttons->addButton("Watch", QDialogButtonBox::AcceptRole);
@@ -406,7 +356,8 @@ void WatchDialog::build(bool withLayoutPicker)
                      &WatchDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, this,
                      &WatchDialog::reject);
-    root->addWidget(buttons);
+    bottom->addWidget(buttons);
+    root->addLayout(bottom);
 
     auto &feed = FollowingFeed::instance();
     QObject::connect(&feed, &FollowingFeed::updated, this, [this] {
@@ -439,9 +390,17 @@ void WatchDialog::hideEvent(QHideEvent *event)
 
 bool WatchDialog::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == this->diagram_ && event->type() == QEvent::Resize)
+    // A click on a layout's name or margin picks that layout.
+    if (event->type() == QEvent::MouseButtonPress)
     {
-        this->placeSlotControls();
+        for (const auto &t : this->layoutTiles_)
+        {
+            if (watched == t.tile)
+            {
+                this->setLayoutChoice(t.layout);
+                return true;
+            }
+        }
     }
     return QDialog::eventFilter(watched, event);
 }
@@ -449,14 +408,19 @@ bool WatchDialog::eventFilter(QObject *watched, QEvent *event)
 void WatchDialog::setLayoutChoice(WatchLayout layout)
 {
     this->layout_ = layout;
-    if (this->layoutGroup_ != nullptr)
+    for (const auto &t : this->layoutTiles_)
     {
-        if (auto *b = this->layoutGroup_->button(static_cast<int>(layout)))
-        {
-            b->setChecked(true);
-        }
+        const bool selected = t.layout == layout;
+        t.tile->setStyleSheet(
+            selected ? "#layoutTile { border: 2px solid #9147ff; "
+                       "border-radius: 6px; background: rgba(145, 71, 255, "
+                       "40); }"
+                     : "#layoutTile { border: 2px solid transparent; "
+                       "border-radius: 6px; }"
+                       "#layoutTile:hover { background: rgba(255, 255, 255, "
+                       "18); }");
+        t.diagram->setDimmed(!selected);
     }
-    this->diagram_->setLayoutKind(layout);
 
     const int count = this->positionCount();
     if (this->replaceMode_)
@@ -466,9 +430,9 @@ void WatchDialog::setLayoutChoice(WatchLayout layout)
     else if (layout == WatchLayout::Triple)
     {
         this->qualityHint_->setText(
-            "Positions 1 and 2 sit side by side with their chats underneath. "
-            "Position 3 gets a wide row with its chat beside it. Every pane "
-            "starts at 720p.");
+            "Positions 1 and 2 sit side by side with their chats underneath; "
+            "3 gets a wide row with its chat beside it. Every pane starts at "
+            "720p.");
     }
     else if (count > 1)
     {
@@ -487,8 +451,17 @@ void WatchDialog::setLayoutChoice(WatchLayout layout)
     }
 
     this->applyDefaultQualities();
-    this->placeSlotControls();
     this->refresh();
+}
+
+QString WatchDialog::defaultQuality() const
+{
+    // Replacing: a new stream starts at the pane's current quality.
+    const auto quality = this->replaceMode_ ? this->replaceQuality_
+                         : paneCount(this->layout_) == 1
+                             ? getSettings()->watchSingleQuality.getValue()
+                             : QUALITY_MULTI_DEFAULT;
+    return qualityNames().contains(quality) ? quality : QUALITY_SOURCE;
 }
 
 void WatchDialog::applyDefaultQualities()
@@ -497,56 +470,79 @@ void WatchDialog::applyDefaultQualities()
     {
         return;
     }
-
-    const bool single = paneCount(this->layout_) == 1;
-    const auto quality = single ? getSettings()->watchSingleQuality.getValue()
-                                : QUALITY_MULTI_DEFAULT;
-    for (auto &slot : this->slotControls_)
+    const auto quality = this->defaultQuality();
+    for (auto &settings : this->settings_)
     {
-        if (!slot.qualityTouched)
+        if (!settings.qualityTouched)
         {
-            slot.quality->setCurrentText(
-                qualityNames().contains(quality) ? quality : QUALITY_SOURCE);
+            settings.quality = quality;
+        }
+    }
+    for (auto *grid : {this->liveGrid_, this->searchGrid_})
+    {
+        for (auto *card : grid->cards())
+        {
+            this->loadCardSettings(card);
         }
     }
 }
 
-void WatchDialog::placeSlotControls()
+WatchDialog::StreamSettings WatchDialog::settingsFor(const QString &login) const
 {
-    const int count = this->positionCount();
-    for (auto it = this->slotControls_.begin(); it != this->slotControls_.end();
-         ++it)
+    auto settings = this->settings_.value(login);
+    if (settings.quality.isEmpty())
     {
-        const int position = it.key();
-        auto &slot = it.value();
-        const auto box = this->diagram_->videoRect(position);
-        const bool visible = position <= count && !box.isEmpty();
-        slot.strip->setVisible(visible);
-        if (!visible)
-        {
-            slot.clear->hide();
-            continue;
-        }
-        slot.strip->setGeometry(box.x() + 4,
-                                box.bottom() - SLOT_STRIP_HEIGHT - 3,
-                                box.width() - 8, SLOT_STRIP_HEIGHT);
-        const auto clearSize = slot.clear->sizeHint();
-        slot.clear->setGeometry(box.right() - clearSize.width() - 4,
-                                box.y() + 4, clearSize.width(),
-                                clearSize.height());
-        slot.clear->setVisible(this->assigned_.contains(position));
-        slot.clear->raise();
+        settings.quality = this->defaultQuality();
     }
+    return settings;
+}
+
+void WatchDialog::loadCardSettings(StreamCard *card)
+{
+    const auto settings = this->settingsFor(card->info().login);
+    QSignalBlocker b1(card->quality());
+    QSignalBlocker b2(card->mute());
+    QSignalBlocker b3(card->volume());
+    card->quality()->setCurrentText(settings.quality);
+    card->mute()->setChecked(settings.muted);
+    card->mute()->setText(settings.muted ? "🔇" : "🔊");
+    card->volume()->setValue(settings.volume);
 }
 
 void WatchDialog::setupCard(StreamCard *card)
 {
+    card->quality()->addItems(qualityNames());
+    this->loadCardSettings(card);
+
     card->onClick = [this, card] {
         this->cardClicked(card->info().login);
     };
     card->onDoubleClick = [this, card] {
         this->cardDoubleClicked(card->info().login);
     };
+    card->onRemove = [this, card] {
+        this->removeStream(card->info().login);
+    };
+
+    QObject::connect(card->quality(), &QComboBox::activated, this,
+                     [this, card] {
+                         auto settings = this->settingsFor(card->info().login);
+                         settings.quality = card->quality()->currentText();
+                         settings.qualityTouched = true;
+                         this->settings_.insert(card->info().login, settings);
+                     });
+    QObject::connect(card->mute(), &QToolButton::toggled, this,
+                     [this, card](bool muted) {
+                         auto settings = this->settingsFor(card->info().login);
+                         settings.muted = muted;
+                         this->settings_.insert(card->info().login, settings);
+                     });
+    QObject::connect(card->volume(), &QSlider::valueChanged, this,
+                     [this, card](int volume) {
+                         auto settings = this->settingsFor(card->info().login);
+                         settings.volume = volume;
+                         this->settings_.insert(card->info().login, settings);
+                     });
 }
 
 void WatchDialog::fillLive()
@@ -826,13 +822,17 @@ void WatchDialog::placeSomewhere(const QString &login)
     this->picked_ = login;
     this->refresh();
     this->hint_->setText(
-        QStringLiteral("Every position is taken: click the one <b>%1</b> "
+        QStringLiteral("Every position is taken: click the box <b>%1</b> "
                        "should replace.")
             .arg(login));
 }
 
-void WatchDialog::positionClicked(int position)
+void WatchDialog::positionClicked(WatchLayout layout, int position)
 {
+    if (layout != this->layout_)
+    {
+        this->setLayoutChoice(layout);
+    }
     if (!this->picked_.isEmpty())
     {
         const auto login = this->picked_;
@@ -863,6 +863,22 @@ void WatchDialog::clearPosition(int position)
     this->refresh();
 }
 
+void WatchDialog::removeStream(const QString &login)
+{
+    for (auto it = this->assigned_.begin(); it != this->assigned_.end();)
+    {
+        if (it.value() == login)
+        {
+            it = this->assigned_.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    this->refresh();
+}
+
 void WatchDialog::refresh()
 {
     const int count = this->positionCount();
@@ -874,9 +890,13 @@ void WatchDialog::refresh()
             shown.insert(it.key(), it.value());
         }
     }
-    this->diagram_->setSlots(shown);
-    this->diagram_->setHighlighted(this->selectedPosition_);
-    this->diagram_->setPlacing(this->picked_);
+    for (const auto &t : this->layoutTiles_)
+    {
+        const bool selected = t.layout == this->layout_;
+        t.diagram->setSlots(selected ? shown : QMap<int, QString>{});
+        t.diagram->setHighlighted(selected ? this->selectedPosition_ : 0);
+        t.diagram->setPlacing(this->picked_);
+    }
 
     auto positionOf = [&](const QString &login) {
         for (auto it = shown.begin(); it != shown.end(); ++it)
@@ -898,26 +918,22 @@ void WatchDialog::refresh()
         }
     }
 
-    for (auto it = this->slotControls_.begin(); it != this->slotControls_.end();
-         ++it)
-    {
-        it->clear->setVisible(it.key() <= count && shown.contains(it.key()) &&
-                              !it->strip->isHidden());
-    }
-
     if (this->replaceMode_)
     {
         this->hint_->setText(
             shown.isEmpty()
-                ? QString("Click a stream to put it in this pane.")
-                : QStringLiteral("<b>%1</b> goes in this pane. Click another "
+                ? QString("Click a stream to put it in pane %1.")
+                      .arg(this->replaceIndex_ + 1)
+                : QStringLiteral("<b>%1</b> goes in pane %2. Click another "
                                  "stream to change it.")
-                      .arg(shown.value(1)));
+                      .arg(shown.value(1))
+                      .arg(this->replaceIndex_ + 1));
     }
     else if (!this->picked_.isEmpty())
     {
         this->hint_->setText(
-            QStringLiteral("Now click the position for <b>%1</b>.")
+            QStringLiteral("Now click the box for <b>%1</b> in a layout "
+                           "above.")
                 .arg(this->picked_));
     }
     else if (this->selectedPosition_ != 0)
@@ -929,9 +945,10 @@ void WatchDialog::refresh()
     else
     {
         this->hint_->setText(
-            "Click a stream, then a position (or a position, then a stream). "
-            "Double-click a stream to fill the next empty position. "
-            "Right-click a position to empty it.");
+            "<span style='color: gray;'>Click a stream, then its box in a "
+            "layout (or a box, then a stream). Double-click a stream to fill "
+            "the next empty box. Hover a box and press the red ✕ (or the ✕ "
+            "on the thumbnail) to take a stream out.</span>");
     }
 }
 
@@ -998,16 +1015,16 @@ WatchRequest makeWatchRequest(WatchLayout layout,
 WatchRequest WatchDialog::result() const
 {
     WatchRequest req;
-    req.layout = this->layout_;
+    req.layout = this->replaceMode_ ? WatchLayout::Single : this->layout_;
     const int count = this->positionCount();
     for (int position = 1; position <= count; position++)
     {
-        const auto &slot = this->slotControls_[position];
         PaneConfig c;
         c.channel = this->assigned_.value(position);
-        c.quality = slot.quality->currentText();
-        c.muted = slot.mute->isChecked();
-        c.volume = slot.volume->value();
+        const auto settings = this->settingsFor(c.channel);
+        c.quality = settings.quality;
+        c.muted = settings.muted;
+        c.volume = settings.volume;
         req.panes.append(c);
     }
     return req;

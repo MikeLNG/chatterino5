@@ -4,11 +4,15 @@
 
 #include "widgets/watch/StreamCards.hpp"
 
+#include "widgets/watch/JumpSlider.hpp"
 #include "widgets/watch/LayoutPicker.hpp"
 
+#include <QComboBox>
+#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QToolButton>
 
 #include <algorithm>
 
@@ -35,9 +39,81 @@ QString shortViewers(int viewers)
 
 StreamCard::StreamCard(QWidget *parent)
     : QWidget(parent)
+    , quality_(new QComboBox)
+    , mute_(new QToolButton)
+    , volume_(new JumpSlider(Qt::Horizontal))
+    , remove_(new QToolButton(this))
 {
     this->setFixedSize(CARD_WIDTH, CARD_HEIGHT);
     this->setCursor(Qt::PointingHandCursor);
+
+    // Quality, mute and volume along the bottom.
+    auto *controls = new QWidget(this);
+    controls->setGeometry(4, CARD_HEIGHT - CONTROLS_HEIGHT, CARD_WIDTH - 8,
+                          CONTROLS_HEIGHT - 4);
+    controls->setCursor(Qt::ArrowCursor);
+    auto *row = new QHBoxLayout(controls);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(2);
+
+    this->quality_->setToolTip("Quality");
+    this->quality_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    row->addWidget(this->quality_);
+
+    this->mute_->setCheckable(true);
+    this->mute_->setAutoRaise(true);
+    this->mute_->setText("🔊");
+    this->mute_->setToolTip("Mute");
+    QObject::connect(this->mute_, &QToolButton::toggled, this->mute_,
+                     [mute = this->mute_](bool muted) {
+                         mute->setText(muted ? "🔇" : "🔊");
+                     });
+    row->addWidget(this->mute_);
+
+    this->volume_->setRange(0, 100);
+    this->volume_->setValue(100);
+    this->volume_->setToolTip("Volume");
+    row->addWidget(this->volume_, 1);
+
+    for (QWidget *w : std::initializer_list<QWidget *>{
+             this->quality_, this->mute_, this->volume_})
+    {
+        w->setEnabled(false);
+    }
+
+    // ✕ (top right) takes it out of its position.
+    this->remove_->setText("✕");
+    this->remove_->setCursor(Qt::PointingHandCursor);
+    this->remove_->setToolTip("Take it out of its position");
+    this->remove_->setStyleSheet(
+        "QToolButton { background: rgba(0, 0, 0, 170); color: white; "
+        "border-radius: 4px; padding: 0 5px; font-weight: bold; }"
+        "QToolButton:hover { background: #e91916; }");
+    const auto size = this->remove_->sizeHint();
+    this->remove_->setGeometry(CARD_WIDTH - size.width() - 6, 6, size.width(),
+                               size.height());
+    this->remove_->hide();
+    QObject::connect(this->remove_, &QToolButton::clicked, this, [this] {
+        if (this->onRemove)
+        {
+            this->onRemove();
+        }
+    });
+}
+
+QComboBox *StreamCard::quality() const
+{
+    return this->quality_;
+}
+
+QToolButton *StreamCard::mute() const
+{
+    return this->mute_;
+}
+
+QSlider *StreamCard::volume() const
+{
+    return this->volume_;
 }
 
 const CardInfo &StreamCard::info() const
@@ -70,6 +146,13 @@ void StreamCard::setPosition(int position)
         this->position_ = position;
         this->update();
     }
+    const bool placed = position > 0;
+    for (QWidget *w : std::initializer_list<QWidget *>{
+             this->quality_, this->mute_, this->volume_})
+    {
+        w->setEnabled(placed);
+    }
+    this->remove_->setVisible(placed);
 }
 
 void StreamCard::setPicked(bool picked)
@@ -174,7 +257,7 @@ void StreamCard::paintEvent(QPaintEvent * /*event*/)
 
     // Name and game
     const QRectF text(card.x() + 6, thumb.bottom() + 3, card.width() - 12,
-                      card.bottom() - thumb.bottom() - 6);
+                      TEXT_HEIGHT - 6);
     QFont nameFont = this->font();
     nameFont.setBold(true);
     QFontMetrics nameMetrics(nameFont);
@@ -219,7 +302,9 @@ void StreamCard::paintEvent(QPaintEvent * /*event*/)
         f.setBold(true);
         p.setFont(f);
         const qreal d = QFontMetrics(f).height() + 6;
-        QRectF badge(card.right() - d - 5, card.y() + 5, d, d);
+        // Left of the ✕
+        QRectF badge(card.right() - d - this->remove_->width() - 10,
+                     card.y() + 5, d, d);
         p.setPen(Qt::NoPen);
         p.setBrush(colour);
         p.drawEllipse(badge);

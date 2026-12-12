@@ -54,10 +54,11 @@ WatchRequest requestFromSession(const QJsonObject &session);
 WatchRequest makeWatchRequest(WatchLayout layout,
                               const QMap<int, QString> &channels);
 
-/// The "Watch…" popup: pick a layout, then click a stream's thumbnail (live
-/// follows, or any channel found by typing its name) and the position to put
-/// it in. Every position has its own colour, shown on its thumbnail too.
-/// Each position has a small quality / mute / volume row.
+/// The "Watch…" popup: click a stream's thumbnail (live follows, or any
+/// channel found by typing its name), then a box in one of the layout
+/// pictures to put it in that position (and pick that layout). Every
+/// position has its own colour, shown on the layout picture and the
+/// stream's thumbnail. Quality, mute and volume sit under each thumbnail.
 ///
 /// Single stream: quality starts at the last single-stream quality.
 /// Two or more: every pane starts at 720p; lowering it here only applies to
@@ -67,9 +68,9 @@ class WatchDialog : public QDialog
     Q_OBJECT
 
 public:
-    /// Full dialog: layout picker, streams and positions.
+    /// Full dialog: layout pictures and streams.
     WatchDialog(const WatchRequest &prefill, QWidget *parent = nullptr);
-    /// Replace dialog: one position, no layout picker.
+    /// Replace dialog: one pane, no layout pictures.
     WatchDialog(int paneIndex, const PaneConfig &current,
                 QWidget *parent = nullptr);
 
@@ -85,43 +86,52 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
-    /// The controls laid over one position of the layout picture.
-    struct Slot {
-        QWidget *strip{};
-        QComboBox *quality{};
+    /// Quality, mute and volume of one stream (kept by login, so they
+    /// survive its card being rebuilt).
+    struct StreamSettings {
+        QString quality;
         bool qualityTouched = false;
-        QToolButton *mute{};
-        QSlider *volume{};
-        QToolButton *clear{};
+        bool muted = false;
+        int volume = 100;
+    };
+
+    struct LayoutTile {
+        WatchLayout layout{};
+        QWidget *tile{};
+        LayoutDiagram *diagram{};
     };
 
     void build(bool withLayoutPicker);
     void setLayoutChoice(WatchLayout layout);
+    QString defaultQuality() const;
     void applyDefaultQualities();
     int positionCount() const;
+    StreamSettings settingsFor(const QString &login) const;
 
     void fillLive();
     void updateLiveImages();
     void search();
     void showSearchResults(QList<CardInfo> results);
     void setupCard(StreamCard *card);
+    void loadCardSettings(StreamCard *card);
 
     void cardClicked(const QString &login);
     void cardDoubleClicked(const QString &login);
-    void positionClicked(int position);
+    void positionClicked(WatchLayout layout, int position);
     void place(int position, const QString &login);
     /// Puts login in the chosen or next empty position.
     void placeSomewhere(const QString &login);
     void clearPosition(int position);
+    void removeStream(const QString &login);
     void refresh();
-    void placeSlotControls();
 
     void accept() override;
 
     bool replaceMode_ = false;
     int replaceIndex_ = 0;
+    QString replaceQuality_;
     WatchLayout layout_ = WatchLayout::Single;
-    QButtonGroup *layoutGroup_{};
+    QList<LayoutTile> layoutTiles_;
     QCheckBox *makeDefault_{};
 
     CardGrid *liveGrid_{};
@@ -132,8 +142,7 @@ private:
     int searchGeneration_ = 0;
     QHash<QString, QPixmap> images_;
 
-    LayoutDiagram *diagram_{};
-    QMap<int, Slot> slotControls_;
+    QHash<QString, StreamSettings> settings_;
     QMap<int, QString> assigned_;
     /// A stream waiting for its position.
     QString picked_;

@@ -64,9 +64,11 @@ public:
     void setCompact(bool compact);
     /// Every position in its own colour (see positionColour).
     void setPositionColours(bool enabled);
-    /// Pixels kept free at the bottom of each video box (for controls laid
-    /// over it); numbers and names are centred above them.
-    void setBottomReserve(int pixels);
+    /// With position colours: draw it grey (a layout that isn't chosen).
+    void setDimmed(bool dimmed);
+    /// With position colours: hovering a filled box shows a red ✕ that
+    /// empties it.
+    void setRemovable(bool removable);
     /// While a stream waits for a position: hovered boxes preview it.
     void setPlacing(const QString &login);
 
@@ -76,6 +78,9 @@ public:
 Q_SIGNALS:
     void positionClicked(int position);
     void positionRightClicked(int position);
+    void positionRemoveClicked(int position);
+    /// A click outside the video boxes (e.g. on a chat box).
+    void backgroundClicked();
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -93,7 +98,8 @@ private:
     bool clickable_ = false;
     bool compact_ = false;
     bool coloured_ = false;
-    int bottomReserve_ = 0;
+    bool dimmed_ = false;
+    bool removable_ = false;
     QString placing_;
 };
 

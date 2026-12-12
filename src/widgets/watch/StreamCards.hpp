@@ -11,6 +11,10 @@
 
 #include <functional>
 
+class QComboBox;
+class QSlider;
+class QToolButton;
+
 namespace chatterino::watch {
 
 /// What a stream card shows.
@@ -27,13 +31,17 @@ struct CardInfo {
 };
 
 /// A clickable thumbnail of a channel for the Watch dialog. A coloured
-/// border and number show the position it is placed in.
+/// border and number show the position it is placed in; a row underneath
+/// holds its quality, mute and volume (greyed out until it is placed).
 class StreamCard : public QWidget
 {
 public:
-    static constexpr int CARD_WIDTH = 160;
-    static constexpr int THUMB_HEIGHT = 90;
-    static constexpr int CARD_HEIGHT = THUMB_HEIGHT + 40;
+    static constexpr int CARD_WIDTH = 176;
+    static constexpr int THUMB_HEIGHT = 99;
+    static constexpr int TEXT_HEIGHT = 40;
+    static constexpr int CONTROLS_HEIGHT = 28;
+    static constexpr int CARD_HEIGHT =
+        THUMB_HEIGHT + TEXT_HEIGHT + CONTROLS_HEIGHT;
 
     explicit StreamCard(QWidget *parent = nullptr);
 
@@ -46,8 +54,14 @@ public:
     /// Waiting for a position to be clicked.
     void setPicked(bool picked);
 
+    QComboBox *quality() const;
+    QToolButton *mute() const;
+    QSlider *volume() const;
+
     std::function<void()> onClick;
     std::function<void()> onDoubleClick;
+    /// The ✕ on a placed card.
+    std::function<void()> onRemove;
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -62,6 +76,11 @@ private:
     int position_ = 0;
     bool picked_ = false;
     bool hovered_ = false;
+
+    QComboBox *quality_;
+    QToolButton *mute_;
+    QSlider *volume_;
+    QToolButton *remove_;
 };
 
 /// Cards in rows that wrap to the available width. Put it in a scroll area

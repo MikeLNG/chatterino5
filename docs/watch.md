@@ -96,20 +96,27 @@ The Watch… dialog shows streams as thumbnails:
   channel works even if search fails. Enter puts the first match in a
   position; pasted `twitch.tv/name` links work.
 
-On the right is a big picture of the chosen layout. Every position has its
-own colour (1 purple, 2 teal, 3 orange, 4 pink):
+The layout pictures at the top are where streams go: each picture's video
+boxes are its positions, and every position has its own colour (1 purple,
+2 teal, 3 orange, 4 pink). The chosen layout shows its streams in colour;
+the others stay grey.
 
-- Click a stream, then a position, to put it there (or a position first,
-  then a stream). A stream already placed elsewhere swaps with whoever is
-  in the target position.
-- Double-click a stream to fill the next empty position.
-- Right-click a position, or press its ✕, to empty it.
+- Click a stream, then a box in any layout picture: the stream goes in
+  that position and that layout is chosen. A box first, then a stream,
+  works too. A stream already placed elsewhere swaps with whoever is in
+  the target box.
+- Double-click a stream to fill the next empty box.
+- To take a stream out: hover its box and press the red ✕, right-click the
+  box, or press the ✕ on its thumbnail.
 - A placed stream's thumbnail gets a border and number in its position's
-  colour; a stream waiting for a position has a dashed white outline.
-- Each position has a small row for quality, mute and volume.
+  colour; a stream waiting for a box has a dashed white outline.
+- Under every thumbnail: quality, mute and volume, greyed out until that
+  stream is in a position.
+- Switching layouts keeps streams by position number; ones in positions the
+  new layout doesn't have drop out of it.
 
-The ＋ / replace dialog on a pane works the same with one position: click
-a stream to choose it.
+The ＋ / replace dialog on a pane has no layout pictures: click a stream to
+choose it, then Watch.
 
 ## Layouts
 
