@@ -698,6 +698,24 @@ void WatchWindow::updateTitleSpacer()
     {
         this->titleSpacer_->setMaximumWidth(target);
     }
+
+    // Safety net: once the bar is laid out, minimise / maximise / close must
+    // be inside the window. If they still stick out, give up that much of
+    // the gap (this only ever shrinks it, so it can't run away).
+    QTimer::singleShot(0, this, [this] {
+        if (this->titleSpacer_ == nullptr)
+        {
+            return;
+        }
+        const int overflow = this->titleBarOverflow();
+        if (overflow > 0)
+        {
+            this->titleSpacer_->setMaximumWidth(
+                std::max(0, std::min(this->titleSpacer_->maximumWidth(),
+                                     this->titleSpacer_->width()) -
+                                overflow));
+        }
+    });
 }
 
 void WatchWindow::resetSplitter(QSplitter *splitter)

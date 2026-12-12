@@ -79,6 +79,9 @@ public:
     QWidget *addTitleBarSpacer();
     /// Width of minimise / maximise / close.
     int titleBarControlsWidth() const;
+    /// How far minimise / maximise / close stick out past the window's
+    /// right edge (0 when they fit).
+    int titleBarOverflow() const;
 
     void moveTo(QPoint point, widgets::BoundsChecking mode);
 

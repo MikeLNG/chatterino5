@@ -738,16 +738,34 @@ QWidget *BaseWindow::addTitleBarSpacer()
 
 int BaseWindow::titleBarControlsWidth() const
 {
+    // Counted whether or not they're on screen yet (or pushed out of view),
+    // at the width the layout has to give them.
     int width = 0;
     for (const auto *widget : this->ui_.buttons)
     {
         if (dynamic_cast<const TitleBarButton *>(widget) != nullptr &&
-            widget->isVisible())
+            !widget->isHidden())
         {
-            width += widget->width();
+            width += std::max({widget->width(), widget->minimumWidth(),
+                               widget->sizeHint().width()});
         }
     }
     return width;
+}
+
+int BaseWindow::titleBarOverflow() const
+{
+    int overflow = 0;
+    for (const auto *widget : this->ui_.buttons)
+    {
+        if (dynamic_cast<const TitleBarButton *>(widget) != nullptr &&
+            !widget->isHidden())
+        {
+            const int w = std::max(widget->width(), widget->minimumWidth());
+            overflow = std::max(overflow, widget->x() + w - this->width());
+        }
+    }
+    return overflow;
 }
 
 LabelButton *BaseWindow::addTitleBarLabel(std::function<void()> onClicked)
