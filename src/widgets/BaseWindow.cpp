@@ -887,6 +887,13 @@ void BaseWindow::showEvent(QShowEvent *)
         this->moveTo(this->pos(), widgets::BoundsChecking::CursorPosition);
     }
 
+#    ifdef USEWINSDK
+    // In case WM_SHOWWINDOW never comes (see calcButtonsSizes).
+    QTimer::singleShot(0, this, [this] {
+        this->calcButtonsSizes();
+    });
+#    endif
+
     if (!this->flags_.has(TopMost))
     {
         QTimer::singleShot(1, this, [this] {
@@ -1123,7 +1130,11 @@ void BaseWindow::updateRealSize()
 
 void BaseWindow::calcButtonsSizes()
 {
-    if (!this->shown_)
+    // shown_ is set by WM_SHOWWINDOW, which Windows doesn't send for a
+    // window that opens maximised (e.g. restored that way from saved
+    // geometry). Being visible is enough to size the buttons; otherwise
+    // they never get a width and minimise / maximise / close vanish.
+    if (!this->shown_ && !this->isVisible())
     {
         return;
     }
