@@ -13,6 +13,8 @@
 #include <QMap>
 #include <QPixmap>
 
+#include <optional>
+
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
@@ -41,6 +43,9 @@ QString layoutName(WatchLayout layout);
 struct WatchRequest {
     WatchLayout layout = WatchLayout::Single;
     QList<PaneConfig> panes;
+    /// 3-stream layout only: the wide row on top. Unset keeps what the
+    /// window remembers for that layout.
+    std::optional<bool> flipRows;
 };
 
 /// The stored Watch session: {"layout", "panes", "recent", "flipRows",
@@ -99,6 +104,8 @@ private:
         WatchLayout layout{};
         QWidget *tile{};
         LayoutDiagram *diagram{};
+        /// ⇅ on the 3-stream tile (shown while it's selected).
+        QToolButton *flip{};
     };
 
     void build(bool withLayoutPicker);
@@ -131,6 +138,8 @@ private:
     int replaceIndex_ = 0;
     QString replaceQuality_;
     WatchLayout layout_ = WatchLayout::Single;
+    /// 3-stream layout: the wide row on top.
+    bool flipRows_ = false;
     QList<LayoutTile> layoutTiles_;
     QCheckBox *makeDefault_{};
 

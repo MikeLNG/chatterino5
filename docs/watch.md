@@ -162,7 +162,8 @@ window. Full screen isn't remembered, and a window snapped with Windows
 Snap comes back at the same place and size but no longer counts as snapped.
 
 - **Flip rows** (Ctrl+F): swap the top and bottom rows (2 stacked, 3 and 4
-  streams).
+  streams). For 3 streams you can also choose it in the Watch dialog: **⇅**
+  in the corner of the selected 3-stream picture puts the wide stream on top.
 - **Flip side** (Ctrl+Shift+F): put the chat on the other side of the video
   (1 stream with chat beside, 2 stacked, and the wide row of 3 streams).
 - Wherever chat sits beside a video, the video takes at most 3/4 of the width

@@ -553,6 +553,11 @@ void WatchWindow::apply(const WatchRequest &request)
             this->chatLeft_ = state["chatLeft"].toBool(this->chatLeft_);
         }
     }
+    if (request.layout == WatchLayout::Triple && request.flipRows)
+    {
+        // Chosen in the Watch dialog.
+        this->flipRows_ = *request.flipRows;
+    }
 
     this->layout_ = request.layout;
     this->layoutApplied_ = true;
@@ -716,6 +721,7 @@ WatchRequest WatchWindow::currentRequest() const
 {
     WatchRequest req;
     req.layout = this->layout_;
+    req.flipRows = this->flipRows_;
     const int count = paneCount(this->layout_);
     for (int i = 0; i < count && i < this->panes_.size(); i++)
     {

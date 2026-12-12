@@ -108,6 +108,10 @@ WatchRequest requestFromSession(const QJsonObject &session)
     {
         req.panes.append(PaneConfig::fromJson(v.toObject()));
     }
+    if (session.contains("flipRows"))
+    {
+        req.flipRows = session["flipRows"].toBool();
+    }
     return req;
 }
 
@@ -149,6 +153,21 @@ WatchDialog::WatchDialog(const WatchRequest &prefill, QWidget *parent)
     , layout_(prefill.layout)
 {
     this->setWindowTitle("Watch");
+
+    // The 3-stream flip: what the window has now if it's in that layout,
+    // else what was last used for it.
+    if (prefill.layout == WatchLayout::Triple && prefill.flipRows)
+    {
+        this->flipRows_ = *prefill.flipRows;
+    }
+    else
+    {
+        this->flipRows_ =
+            loadWatchSession()["layoutStates"]
+                .toObject()[QString::number(int(WatchLayout::Triple))]
+                .toObject()["flipRows"]
+                .toBool(false);
+    }
 
     for (int i = 0; i < prefill.panes.size() && i < MAX_POSITIONS; i++)
     {
@@ -234,7 +253,32 @@ void WatchDialog::build(bool withLayoutPicker)
             auto *name = new QLabel(layoutName(l));
             name->setAlignment(Qt::AlignCenter);
             name->setStyleSheet("font-size: 11px;");
-            v->addWidget(name);
+            if (l == WatchLayout::Triple)
+            {
+                // The name centred, with ⇅ in the bottom-right corner.
+                t.diagram->setFlipRows(this->flipRows_);
+                auto *nameRow = new QGridLayout;
+                nameRow->setContentsMargins(0, 0, 0, 0);
+                nameRow->addWidget(name, 0, 0, Qt::AlignCenter);
+                t.flip = new QToolButton;
+                t.flip->setText("⇅");
+                t.flip->setAutoRaise(true);
+                t.flip->setCursor(Qt::PointingHandCursor);
+                t.flip->setToolTip("Flip: the wide stream on top or bottom");
+                t.flip->setFixedSize(20, 18);
+                nameRow->addWidget(t.flip, 0, 0, Qt::AlignRight);
+                v->addLayout(nameRow);
+                auto *diagram = t.diagram;
+                QObject::connect(t.flip, &QToolButton::clicked, this,
+                                 [this, diagram] {
+                                     this->flipRows_ = !this->flipRows_;
+                                     diagram->setFlipRows(this->flipRows_);
+                                 });
+            }
+            else
+            {
+                v->addWidget(name);
+            }
 
             QObject::connect(t.diagram, &LayoutDiagram::positionClicked, this,
                              [this, l](int position) {
@@ -420,6 +464,10 @@ void WatchDialog::setLayoutChoice(WatchLayout layout)
                        "#layoutTile:hover { background: rgba(255, 255, 255, "
                        "18); }");
         t.diagram->setDimmed(!selected);
+        if (t.flip != nullptr)
+        {
+            t.flip->setVisible(selected);
+        }
     }
 
     const int count = this->positionCount();
@@ -431,8 +479,8 @@ void WatchDialog::setLayoutChoice(WatchLayout layout)
     {
         this->qualityHint_->setText(
             "Positions 1 and 2 sit side by side with their chats underneath; "
-            "3 gets a wide row with its chat beside it. Every pane starts at "
-            "720p.");
+            "3 gets a wide row with its chat beside it (⇅ puts it on top). "
+            "Every pane starts at 720p.");
     }
     else if (count > 1)
     {
@@ -985,6 +1033,10 @@ WatchRequest WatchDialog::result() const
 {
     WatchRequest req;
     req.layout = this->replaceMode_ ? WatchLayout::Single : this->layout_;
+    if (req.layout == WatchLayout::Triple)
+    {
+        req.flipRows = this->flipRows_;
+    }
     const int count = this->positionCount();
     for (int position = 1; position <= count; position++)
     {

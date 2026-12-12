@@ -53,7 +53,7 @@ QRectF scaled(const QRectF &r, const QRectF &into)
 
 }  // namespace
 
-const QList<LayoutCell> &layoutCells(WatchLayout layout)
+const QList<LayoutCell> &layoutCells(WatchLayout layout, bool flipRows)
 {
     static const QList<LayoutCell> single{video(1, 0, 0, 100, 62),
                                           chat(1, 0, 62, 100, 38)};
@@ -69,6 +69,10 @@ const QList<LayoutCell> &layoutCells(WatchLayout layout)
         video(1, 0, 0, 50, 34),  video(2, 50, 0, 50, 34),
         chat(1, 0, 34, 50, 22),  chat(2, 50, 34, 50, 22),
         video(3, 0, 56, 72, 44), chat(3, 72, 56, 28, 44)};
+    static const QList<LayoutCell> tripleFlipped{
+        video(3, 0, 0, 72, 44),  chat(3, 72, 0, 28, 44),
+        video(1, 0, 44, 50, 34), video(2, 50, 44, 50, 34),
+        chat(1, 0, 78, 50, 22),  chat(2, 50, 78, 50, 22)};
     static const QList<LayoutCell> quad{
         video(1, 0, 0, 50, 30),   chat(1, 0, 30, 50, 20),
         video(2, 50, 0, 50, 30),  chat(2, 50, 30, 50, 20),
@@ -84,7 +88,7 @@ const QList<LayoutCell> &layoutCells(WatchLayout layout)
         case WatchLayout::DualStacked:
             return dualStacked;
         case WatchLayout::Triple:
-            return triple;
+            return flipRows ? tripleFlipped : triple;
         case WatchLayout::Quad:
             return quad;
         case WatchLayout::Single:
@@ -229,10 +233,16 @@ void LayoutDiagram::setPlacing(const QString &login)
     this->QWidget::update();
 }
 
+void LayoutDiagram::setFlipRows(bool flipRows)
+{
+    this->flipRows_ = flipRows;
+    this->QWidget::update();
+}
+
 QRect LayoutDiagram::videoRect(int position) const
 {
     QRectF area(this->rect());
-    for (const auto &cell : layoutCells(this->layout_))
+    for (const auto &cell : layoutCells(this->layout_, this->flipRows_))
     {
         if (cell.video && cell.position == position)
         {
@@ -245,7 +255,7 @@ QRect LayoutDiagram::videoRect(int position) const
 int LayoutDiagram::positionAt(const QPoint &pos) const
 {
     QRectF area(this->rect());
-    for (const auto &cell : layoutCells(this->layout_))
+    for (const auto &cell : layoutCells(this->layout_, this->flipRows_))
     {
         if (cell.video && scaled(cell.rect, area).contains(pos))
         {
@@ -263,7 +273,7 @@ void LayoutDiagram::paintEvent(QPaintEvent * /*event*/)
     painter.fillRect(area, BACKGROUND);
 
     QFont base = this->font();
-    for (const auto &cell : layoutCells(this->layout_))
+    for (const auto &cell : layoutCells(this->layout_, this->flipRows_))
     {
         auto r = scaled(cell.rect, area).adjusted(1, 1, -1, -1);
         QString name = this->slots_.value(cell.position);

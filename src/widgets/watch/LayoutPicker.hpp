@@ -27,7 +27,8 @@ struct LayoutCell {
     QRectF rect;
 };
 
-const QList<LayoutCell> &layoutCells(WatchLayout layout);
+/// flipRows (3-stream layout only): the wide row on top.
+const QList<LayoutCell> &layoutCells(WatchLayout layout, bool flipRows = false);
 
 /// The layouts in the order they are offered.
 const QList<WatchLayout> &allLayouts();
@@ -71,6 +72,8 @@ public:
     void setRemovable(bool removable);
     /// While a stream waits for a position: hovered boxes preview it.
     void setPlacing(const QString &login);
+    /// 3-stream layout: draw the wide row on top.
+    void setFlipRows(bool flipRows);
 
     /// Where a position's video box is drawn (empty if the layout has none).
     QRect videoRect(int position) const;
@@ -100,6 +103,7 @@ private:
     bool coloured_ = false;
     bool dimmed_ = false;
     bool removable_ = false;
+    bool flipRows_ = false;
     QString placing_;
 };
 
