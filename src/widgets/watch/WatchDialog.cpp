@@ -445,10 +445,6 @@ void WatchDialog::setLayoutChoice(WatchLayout layout)
         this->qualityHint_->setText(
             "Single stream quality is remembered for next time.");
     }
-    if (this->selectedPosition_ > count)
-    {
-        this->selectedPosition_ = 0;
-    }
 
     this->applyDefaultQualities();
     this->refresh();
@@ -764,13 +760,6 @@ void WatchDialog::cardClicked(const QString &login)
         this->place(1, login);
         return;
     }
-    if (this->selectedPosition_ != 0)
-    {
-        const int position = this->selectedPosition_;
-        this->selectedPosition_ = 0;
-        this->place(position, login);
-        return;
-    }
     this->picked_ = this->picked_ == login ? QString() : login;
     this->refresh();
 }
@@ -794,13 +783,6 @@ void WatchDialog::placeSomewhere(const QString &login)
     if (this->replaceMode_)
     {
         this->place(1, login);
-        return;
-    }
-    if (this->selectedPosition_ != 0)
-    {
-        const int position = this->selectedPosition_;
-        this->selectedPosition_ = 0;
-        this->place(position, login);
         return;
     }
     for (int position = 1; position <= this->positionCount(); position++)
@@ -840,8 +822,7 @@ void WatchDialog::positionClicked(WatchLayout layout, int position)
         this->place(position, login);
         return;
     }
-    this->selectedPosition_ =
-        this->selectedPosition_ == position ? 0 : position;
+    // No stream picked: a click only chooses the layout.
     this->refresh();
 }
 
@@ -849,17 +830,12 @@ void WatchDialog::place(int position, const QString &login)
 {
     placeInSlots(this->assigned_, position, login);
     this->picked_.clear();
-    this->selectedPosition_ = 0;
     this->refresh();
 }
 
 void WatchDialog::clearPosition(int position)
 {
     this->assigned_.remove(position);
-    if (this->selectedPosition_ == position)
-    {
-        this->selectedPosition_ = 0;
-    }
     this->refresh();
 }
 
@@ -894,7 +870,6 @@ void WatchDialog::refresh()
     {
         const bool selected = t.layout == this->layout_;
         t.diagram->setSlots(selected ? shown : QMap<int, QString>{});
-        t.diagram->setHighlighted(selected ? this->selectedPosition_ : 0);
         t.diagram->setPlacing(this->picked_);
     }
 
@@ -936,18 +911,12 @@ void WatchDialog::refresh()
                            "above.")
                 .arg(this->picked_));
     }
-    else if (this->selectedPosition_ != 0)
-    {
-        this->hint_->setText(
-            QStringLiteral("Now click the stream for position <b>%1</b>.")
-                .arg(this->selectedPosition_));
-    }
     else
     {
         this->hint_->setText(
             "<span style='color: gray;'>Click a stream, then its box in a "
-            "layout (or a box, then a stream). Double-click a stream to fill "
-            "the next empty box. Hover a box and press the red ✕ (or the ✕ "
+            "layout. Double-click a stream to fill the next empty box. Hover a "
+            "box and press the red ✕ (or the ✕ "
             "on the thumbnail) to take a stream out.</span>");
     }
 }

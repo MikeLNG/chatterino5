@@ -102,9 +102,9 @@ boxes are its positions, and every position has its own colour (1 purple,
 the others stay grey.
 
 - Click a stream, then a box in any layout picture: the stream goes in
-  that position and that layout is chosen. A box first, then a stream,
-  works too. A stream already placed elsewhere swaps with whoever is in
-  the target box.
+  that position and that layout is chosen. (Clicking a box with no stream
+  picked just chooses that layout.) A stream already placed elsewhere
+  swaps with whoever is in the target box.
 - Double-click a stream to fill the next empty box.
 - To take a stream out: hover its box and press the red ✕, right-click the
   box, or press the ✕ on its thumbnail.

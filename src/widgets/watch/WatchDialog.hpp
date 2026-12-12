@@ -146,8 +146,6 @@ private:
     QMap<int, QString> assigned_;
     /// A stream waiting for its position.
     QString picked_;
-    /// A position waiting for its stream.
-    int selectedPosition_ = 0;
     QLabel *hint_{};
     QLabel *qualityHint_{};
 };
