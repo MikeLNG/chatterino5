@@ -625,9 +625,40 @@ void SettingWidget::addTo(GeneralPageView &view)
 
 void SettingWidget::addTo(GeneralPageView &view, QFormLayout *formLayout)
 {
-    this->registerWidget(view);
+    // Only the label and the control go into the form, so this widget itself
+    // has no place on the page. It must never be shown: with no parent it
+    // would open as an empty window (holding just the tooltip icon) when
+    // the settings search shows it. The tooltip icon goes beside the
+    // control instead.
+    const bool hasTooltipIcon = !this->tooltipIcon->isHidden();
+    if (hasTooltipIcon)
+    {
+        auto *row = new QHBoxLayout;
+        row->setContentsMargins(0, 0, 0, 0);
+        row->addWidget(this->actionWidget);
+        row->addWidget(this->tooltipIcon);
+        row->addStretch(1);
+        formLayout->addRow(this->label, row);
+    }
+    else
+    {
+        formLayout->addRow(this->label, this->actionWidget);
+    }
 
-    formLayout->addRow(this->label, this->actionWidget);
+    if (this->label != nullptr)
+    {
+        view.registerWidget(this->label, this->keywords, nullptr);
+    }
+    view.registerWidget(this->actionWidget, this->keywords, nullptr);
+    if (hasTooltipIcon)
+    {
+        view.registerWidget(this->tooltipIcon, this->keywords, nullptr);
+    }
+
+    // Keep it alive (it owns the setting connections) as a hidden child of
+    // the page.
+    this->setParent(this->actionWidget->parentWidget());
+    this->hide();
 }
 
 void SettingWidget::addToLayout(QLayout *layout)
