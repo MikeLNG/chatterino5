@@ -132,6 +132,8 @@ private:
     void logEvent(const QString &text);
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
     QList<int> fitSizes() const;
+    /// Pixels the video/chat divider takes out of the splitter.
+    int handleSpace() const;
     void applySizes();
     /// While dragging the video/chat divider: lock onto another chat's size
     /// or the 16:9 fit when within reach.

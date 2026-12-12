@@ -1710,10 +1710,19 @@ ChatPlacement WatchPane::chatPlacement() const
     return this->placement_;
 }
 
+int WatchPane::handleSpace() const
+{
+    // setSizes() shares out the splitter minus its handle; sizes that add up
+    // to more get scaled down, which shrank the chat a little on every
+    // resize.
+    return this->splitter_->count() > 1 ? this->splitter_->handleWidth() : 0;
+}
+
 QList<int> WatchPane::fitSizes() const
 {
-    const int w = this->splitter_->width();
-    const int h = this->splitter_->height();
+    const bool below = this->placement_ == ChatPlacement::Below;
+    const int w = this->splitter_->width() - (below ? 0 : this->handleSpace());
+    const int h = this->splitter_->height() - (below ? this->handleSpace() : 0);
     const int minChat = 160;
     QList<int> sizes;
     if (this->placement_ == ChatPlacement::Below)
@@ -1758,7 +1767,8 @@ void WatchPane::applySizes()
         return;
     }
 
-    const int total = this->placement_ == ChatPlacement::Below ? h : w;
+    const int total = (this->placement_ == ChatPlacement::Below ? h : w) -
+                      this->handleSpace();
     QList<int> sizes;
     if (this->chatCollapsed_)
     {
