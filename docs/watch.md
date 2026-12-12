@@ -85,16 +85,31 @@ colours. The rest of the settings are plain Chatterino.
 
 ## Picking channels
 
-Each pane's channel box is a dropdown you can also type into (typing
-filters it; any channel name works):
+The Watch… dialog shows streams as thumbnails:
 
-1. Your main window's tabs that hold a single channel, in tab order.
-2. — separator —
-3. Channels you follow without such a tab (when logged in): live ones first
-   (most recently started on top), then by when they last streamed.
+- **Live now**: the channels you follow that are live (favourites first,
+  then most viewers), with preview, game and viewer count. Refreshes every
+  minute while the dialog is open.
+- **Other channels**: type a name and Twitch's channel search suggests
+  matches as you type (live first, then offline with their profile
+  picture). The name exactly as typed is offered too ("AS TYPED"), so any
+  channel works even if search fails. Enter puts the first match in a
+  position; pasted `twitch.tv/name` links work.
 
-A red dot marks live channels. "Last streamed" comes from Twitch's web
-(GQL) API; if that fails the offline follows are listed A–Z.
+On the right is a big picture of the chosen layout. Every position has its
+own colour (1 purple, 2 teal, 3 orange, 4 pink):
+
+- Click a stream, then a position, to put it there (or a position first,
+  then a stream). A stream already placed elsewhere swaps with whoever is
+  in the target position.
+- Double-click a stream to fill the next empty position.
+- Right-click a position, or press its ✕, to empty it.
+- A placed stream's thumbnail gets a border and number in its position's
+  colour; a stream waiting for a position has a dashed white outline.
+- Each position has a small row for quality, mute and volume.
+
+The ＋ / replace dialog on a pane works the same with one position: click
+a stream to choose it.
 
 ## Layouts
 

@@ -121,6 +121,22 @@ void placeInSlots(QMap<int, QString> &assigned, int position,
     assigned[position] = login;
 }
 
+QColor positionColour(int position)
+{
+    switch (position)
+    {
+        case 2:
+            return {0x1f, 0xb5, 0xa8};  // teal
+        case 3:
+            return {0xff, 0x8a, 0x3d};  // orange
+        case 4:
+            return {0xff, 0x4f, 0xa3};  // pink
+        case 1:
+        default:
+            return {0x91, 0x47, 0xff};  // purple
+    }
+}
+
 QPixmap layoutIcon(WatchLayout layout, QSize size, bool selected, qreal dpr)
 {
     QPixmap pixmap(size * dpr);
@@ -179,6 +195,37 @@ void LayoutDiagram::setCompact(bool compact)
     this->QWidget::update();
 }
 
+void LayoutDiagram::setPositionColours(bool enabled)
+{
+    this->coloured_ = enabled;
+    this->QWidget::update();
+}
+
+void LayoutDiagram::setBottomReserve(int pixels)
+{
+    this->bottomReserve_ = pixels;
+    this->QWidget::update();
+}
+
+void LayoutDiagram::setPlacing(const QString &login)
+{
+    this->placing_ = login;
+    this->QWidget::update();
+}
+
+QRect LayoutDiagram::videoRect(int position) const
+{
+    QRectF area(this->rect());
+    for (const auto &cell : layoutCells(this->layout_))
+    {
+        if (cell.video && cell.position == position)
+        {
+            return scaled(cell.rect, area).adjusted(1, 1, -1, -1).toRect();
+        }
+    }
+    return {};
+}
+
 int LayoutDiagram::positionAt(const QPoint &pos) const
 {
     QRectF area(this->rect());
@@ -220,16 +267,55 @@ void LayoutDiagram::paintEvent(QPaintEvent * /*event*/)
         }
 
         bool mine = cell.position == this->highlighted_;
-        QColor fill = mine ? MINE : (name.isEmpty() ? EMPTY : FILLED);
-        if (this->clickable_ && cell.position == this->hovered_ && !mine)
+        bool hovered = this->clickable_ && cell.position == this->hovered_;
+        if (this->coloured_)
         {
-            fill = fill.lighter(125);
+            // Filled boxes in their colour, empty ones a dim tint of it.
+            const auto colour = positionColour(cell.position);
+            QColor fill = colour;
+            if (name.isEmpty())
+            {
+                fill = EMPTY;
+                fill = QColor((fill.red() * 3 + colour.red()) / 4,
+                              (fill.green() * 3 + colour.green()) / 4,
+                              (fill.blue() * 3 + colour.blue()) / 4);
+            }
+            else
+            {
+                fill = colour.darker(150);
+            }
+            if (hovered)
+            {
+                fill = fill.lighter(135);
+            }
+            painter.fillRect(r, fill);
+            painter.setPen(QPen(colour, 2));
+            painter.drawRect(r.adjusted(1, 1, -1, -1));
+            if (mine || (hovered && !this->placing_.isEmpty()))
+            {
+                painter.setPen(QPen(Qt::white, 3));
+                painter.drawRect(r.adjusted(2, 2, -2, -2));
+            }
+            if (hovered && !this->placing_.isEmpty())
+            {
+                // Preview the stream that is waiting for a position.
+                name = this->placing_;
+            }
+            r.setBottom(r.bottom() - this->bottomReserve_);
         }
-        painter.fillRect(r, fill);
-        if (mine && !this->compact_)
+        else
         {
-            painter.setPen(QPen(Qt::white, 2));
-            painter.drawRect(r.adjusted(3, 3, -3, -3));
+            QColor fill = mine ? MINE : (name.isEmpty() ? EMPTY : FILLED);
+            if (hovered && !mine)
+            {
+                fill = fill.lighter(125);
+            }
+            painter.fillRect(r, fill);
+            if (mine && !this->compact_)
+            {
+                painter.setPen(QPen(Qt::white, 2));
+                painter.drawRect(r.adjusted(3, 3, -3, -3));
+            }
         }
 
         painter.setPen(Qt::white);
@@ -287,14 +373,22 @@ void LayoutDiagram::mouseMoveEvent(QMouseEvent *event)
 
 void LayoutDiagram::mousePressEvent(QMouseEvent *event)
 {
-    if (!this->clickable_ || event->button() != Qt::LeftButton)
+    if (!this->clickable_)
     {
         return;
     }
     int pos = this->positionAt(event->pos());
-    if (pos != 0)
+    if (pos == 0)
+    {
+        return;
+    }
+    if (event->button() == Qt::LeftButton)
     {
         Q_EMIT this->positionClicked(pos);
+    }
+    else if (event->button() == Qt::RightButton)
+    {
+        Q_EMIT this->positionRightClicked(pos);
     }
 }
 

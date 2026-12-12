@@ -462,6 +462,13 @@ public:
                  CancellationToken &&token),
                 (override));
 
+    MOCK_METHOD(
+        void, searchChannels,
+        (QString query, int first,
+         ResultCallback<std::vector<HelixChannelSearchResult>> successCallback,
+         FailureCallback<QString> failureCallback),
+        (override));
+
     // create poll
     MOCK_METHOD(void, createPoll,
                 (QString broadcasterID, QString title, QStringList choices,

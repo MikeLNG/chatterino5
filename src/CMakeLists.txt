@@ -716,8 +716,6 @@ set(SOURCE_FILES
         widgets/Window.cpp
         widgets/Window.hpp
 
-        widgets/watch/ChannelSuggestions.cpp
-        widgets/watch/ChannelSuggestions.hpp
         widgets/watch/FollowingFeed.cpp
         widgets/watch/FollowingFeed.hpp
         widgets/watch/FollowingView.cpp
@@ -733,6 +731,8 @@ set(SOURCE_FILES
         widgets/watch/PlayButton.hpp
         widgets/watch/ProxyTable.cpp
         widgets/watch/ProxyTable.hpp
+        widgets/watch/StreamCards.cpp
+        widgets/watch/StreamCards.hpp
         widgets/watch/StreamResolver.cpp
         widgets/watch/StreamResolver.hpp
         widgets/watch/WatchAuth.cpp

@@ -6,6 +6,7 @@
 
 #include "widgets/watch/WatchDialog.hpp"
 
+#include <QColor>
 #include <QDialog>
 #include <QMap>
 #include <QPixmap>
@@ -37,6 +38,10 @@ const QList<WatchLayout> &allLayouts();
 void placeInSlots(QMap<int, QString> &assigned, int position,
                   const QString &login);
 
+/// The colour of a position (1-based) in the Watch dialog: purple, teal,
+/// orange, pink.
+QColor positionColour(int position);
+
 /// A small picture of a layout (for buttons and the queue bar).
 QPixmap layoutIcon(WatchLayout layout, QSize size, bool selected,
                    qreal dpr = 1.0);
@@ -57,9 +62,20 @@ public:
     void setClickable(bool clickable);
     /// Small version: no numbers or names.
     void setCompact(bool compact);
+    /// Every position in its own colour (see positionColour).
+    void setPositionColours(bool enabled);
+    /// Pixels kept free at the bottom of each video box (for controls laid
+    /// over it); numbers and names are centred above them.
+    void setBottomReserve(int pixels);
+    /// While a stream waits for a position: hovered boxes preview it.
+    void setPlacing(const QString &login);
+
+    /// Where a position's video box is drawn (empty if the layout has none).
+    QRect videoRect(int position) const;
 
 Q_SIGNALS:
     void positionClicked(int position);
+    void positionRightClicked(int position);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -76,6 +92,9 @@ private:
     int hovered_ = 0;
     bool clickable_ = false;
     bool compact_ = false;
+    bool coloured_ = false;
+    int bottomReserve_ = 0;
+    QString placing_;
 };
 
 /// "Queue…": choose a layout and a position for a channel.

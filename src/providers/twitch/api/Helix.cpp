@@ -3412,6 +3412,39 @@ void Helix::getFollowedStreams(
         std::move(token));
 }
 
+void Helix::searchChannels(
+    QString query, int first,
+    ResultCallback<std::vector<HelixChannelSearchResult>> successCallback,
+    FailureCallback<QString> failureCallback)
+{
+    QUrlQuery urlQuery{
+        {u"query"_s, query},
+        {u"first"_s, QString::number(first)},
+    };
+
+    this->makeGet(u"search/channels"_s, urlQuery)
+        .onSuccess([successCallback, failureCallback](const auto &result) {
+            const auto data = result.parseJson()["data"_L1];
+            if (!data.isArray())
+            {
+                failureCallback(u"Unexpected search response"_s);
+                return;
+            }
+            std::vector<HelixChannelSearchResult> channels;
+            for (const auto channel : data.toArray())
+            {
+                channels.emplace_back(channel.toObject());
+            }
+            successCallback(channels);
+        })
+        .onError([failureCallback](const NetworkResult &result) {
+            const auto message =
+                result.parseJson().value("message"_L1).toString();
+            failureCallback(message.isEmpty() ? result.formatError() : message);
+        })
+        .execute();
+}
+
 void Helix::createPoll(QString broadcasterID, QString title,
                        QStringList choices, const std::chrono::seconds duration,
                        const int pointsPerVote,

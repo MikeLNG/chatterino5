@@ -58,6 +58,11 @@ public:
 
     void refresh();
 
+    /// Downloads an image (thumbnails, avatars); done isn't called on
+    /// failure.
+    void download(const QString &url,
+                  std::function<void(const QPixmap &)> done);
+
     /// Views say when they are shown and hidden; the timer only runs while
     /// one is shown.
     void setViewVisible(QObject *view, bool visible);
@@ -73,8 +78,6 @@ private:
     void finish(QList<LiveStream> streams);
     void loadThumbnails();
     void loadAvatars();
-    void download(const QString &url,
-                  std::function<void(const QPixmap &)> done);
 
     QList<LiveStream> streams_;
     QList<LiveStream> pending_;

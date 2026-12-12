@@ -4,21 +4,27 @@
 
 #pragma once
 
+#include "widgets/watch/StreamCards.hpp"
 #include "widgets/watch/WatchPane.hpp"
 
 #include <QDialog>
+#include <QHash>
 #include <QList>
 #include <QMap>
+#include <QPixmap>
 
 class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QSlider;
+class QTimer;
+class QToolButton;
 
 namespace chatterino::watch {
 
-class ChannelSuggestions;
+class LayoutDiagram;
 
 enum class WatchLayout : int {
     Single = 0,       // 1 stream, chat below
@@ -48,8 +54,10 @@ WatchRequest requestFromSession(const QJsonObject &session);
 WatchRequest makeWatchRequest(WatchLayout layout,
                               const QMap<int, QString> &channels);
 
-/// The "Watch…" popup, modelled on Xtra's side-by-side "+" dialog: pick a
-/// layout, then a channel, quality, mute and volume for every pane.
+/// The "Watch…" popup: pick a layout, then click a stream's thumbnail (live
+/// follows, or any channel found by typing its name) and the position to put
+/// it in. Every position has its own colour, shown on its thumbnail too.
+/// Each position has a small quality / mute / volume row.
 ///
 /// Single stream: quality starts at the last single-stream quality.
 /// Two or more: every pane starts at 720p; lowering it here only applies to
@@ -59,9 +67,9 @@ class WatchDialog : public QDialog
     Q_OBJECT
 
 public:
-    /// Full dialog: layout picker plus one row per pane.
+    /// Full dialog: layout picker, streams and positions.
     WatchDialog(const WatchRequest &prefill, QWidget *parent = nullptr);
-    /// Replace dialog: one row for one pane, no layout picker.
+    /// Replace dialog: one position, no layout picker.
     WatchDialog(int paneIndex, const PaneConfig &current,
                 QWidget *parent = nullptr);
 
@@ -71,30 +79,68 @@ public:
     static QStringList recentChannels();
     static void rememberChannels(const QStringList &channels);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
 private:
-    struct Row {
-        QLabel *label{};
-        QComboBox *channel{};
+    /// The controls laid over one position of the layout picture.
+    struct Slot {
+        QWidget *strip{};
         QComboBox *quality{};
         bool qualityTouched = false;
-        QCheckBox *mute{};
+        QToolButton *mute{};
         QSlider *volume{};
+        QToolButton *clear{};
     };
 
-    void build(bool withLayoutPicker, int rows);
+    void build(bool withLayoutPicker);
     void setLayoutChoice(WatchLayout layout);
     void applyDefaultQualities();
-    void fillChannelDropdowns();
-    QString channelText(int row) const;
+    int positionCount() const;
+
+    void fillLive();
+    void updateLiveImages();
+    void search();
+    void showSearchResults(QList<CardInfo> results);
+    void setupCard(StreamCard *card);
+
+    void cardClicked(const QString &login);
+    void cardDoubleClicked(const QString &login);
+    void positionClicked(int position);
+    void place(int position, const QString &login);
+    /// Puts login in the chosen or next empty position.
+    void placeSomewhere(const QString &login);
+    void clearPosition(int position);
+    void refresh();
+    void placeSlotControls();
+
     void accept() override;
 
     bool replaceMode_ = false;
+    int replaceIndex_ = 0;
     WatchLayout layout_ = WatchLayout::Single;
     QButtonGroup *layoutGroup_{};
-    QList<Row> rows_;
-    ChannelSuggestions *suggestions_{};
-    QLabel *hint_{};
     QCheckBox *makeDefault_{};
+
+    CardGrid *liveGrid_{};
+    QLabel *liveStatus_{};
+    QLineEdit *searchBox_{};
+    CardGrid *searchGrid_{};
+    QTimer *searchTimer_{};
+    int searchGeneration_ = 0;
+    QHash<QString, QPixmap> images_;
+
+    LayoutDiagram *diagram_{};
+    QMap<int, Slot> slotControls_;
+    QMap<int, QString> assigned_;
+    /// A stream waiting for its position.
+    QString picked_;
+    /// A position waiting for its stream.
+    int selectedPosition_ = 0;
+    QLabel *hint_{};
+    QLabel *qualityHint_{};
 };
 
 }  // namespace chatterino::watch

@@ -524,6 +524,29 @@ struct HelixFollowedChannel {
     }
 };
 
+struct HelixChannelSearchResult {
+    QString id;
+    QString login;
+    QString displayName;
+    QString gameName;
+    QString title;
+    bool isLive = false;
+    QString startedAt;
+    QString profileImageUrl;
+
+    explicit HelixChannelSearchResult(const QJsonObject &jsonObject)
+        : id(jsonObject["id"].toString())
+        , login(jsonObject["broadcaster_login"].toString())
+        , displayName(jsonObject["display_name"].toString())
+        , gameName(jsonObject["game_name"].toString())
+        , title(jsonObject["title"].toString())
+        , isLive(jsonObject["is_live"].toBool())
+        , startedAt(jsonObject["started_at"].toString())
+        , profileImageUrl(jsonObject["thumbnail_url"].toString())
+    {
+    }
+};
+
 struct HelixSendMessageArgs {
     QString broadcasterID;
     QString senderID;
@@ -1171,6 +1194,12 @@ public:
         const FailureCallback<QString> &failureCallback,
         CancellationToken &&token) = 0;
 
+    /// https://dev.twitch.tv/docs/api/reference/#search-channels
+    virtual void searchChannels(
+        QString query, int first,
+        ResultCallback<std::vector<HelixChannelSearchResult>> successCallback,
+        FailureCallback<QString> failureCallback) = 0;
+
     /// https://dev.twitch.tv/docs/api/reference#create-poll
     virtual void createPoll(QString broadcasterID, QString title,
                             QStringList choices, std::chrono::seconds duration,
@@ -1630,6 +1659,11 @@ public:
             &pageCallback,
         const FailureCallback<QString> &failureCallback,
         CancellationToken &&token) final;
+
+    void searchChannels(
+        QString query, int first,
+        ResultCallback<std::vector<HelixChannelSearchResult>> successCallback,
+        FailureCallback<QString> failureCallback) final;
 
     /// https://dev.twitch.tv/docs/api/reference#create-poll
     void createPoll(QString broadcasterID, QString title, QStringList choices,
