@@ -285,6 +285,7 @@ WatchWindow::WatchWindow()
 
 WatchWindow::~WatchWindow()
 {
+    this->saveLayoutState();
     for (auto *p : this->panes_)
     {
         p->stopPlayback();
@@ -458,7 +459,29 @@ WatchPane *WatchWindow::pane(int index)
 
 void WatchWindow::apply(const WatchRequest &request)
 {
+    // Switching layout (or the first one in a new window): remember the old
+    // layout's window and dividers, and bring back the new one's.
+    const bool switching =
+        !this->layoutApplied_ || request.layout != this->layout_;
+    if (this->layoutApplied_ && switching)
+    {
+        this->saveLayoutState();
+    }
+    QJsonObject state;
+    if (switching)
+    {
+        state = loadWatchSession()["layoutStates"]
+                    .toObject()[QString::number(int(request.layout))]
+                    .toObject();
+        if (!state.isEmpty())
+        {
+            this->flipRows_ = state["flipRows"].toBool(this->flipRows_);
+            this->chatLeft_ = state["chatLeft"].toBool(this->chatLeft_);
+        }
+    }
+
     this->layout_ = request.layout;
+    this->layoutApplied_ = true;
     const int count = paneCount(this->layout_);
 
     for (int i = 0; i < count; i++)
@@ -493,7 +516,126 @@ void WatchWindow::apply(const WatchRequest &request)
     }
     this->activePane_ = active;
 
+    if (!state.isEmpty())
+    {
+        this->restoreLayoutState(state);
+    }
+
     this->saveSession();
+}
+
+QJsonObject WatchWindow::captureLayoutState() const
+{
+    QJsonObject state;
+    // Full screen isn't kept: the layout keeps the window it had before.
+    if (!this->isFullScreen())
+    {
+        state["geometry"] =
+            QString::fromLatin1(this->saveGeometry().toBase64());
+    }
+    else
+    {
+        state["geometry"] = loadWatchSession()["layoutStates"]
+                                .toObject()[QString::number(int(this->layout_))]
+                                .toObject()["geometry"];
+    }
+    state["flipRows"] = this->flipRows_;
+    state["chatLeft"] = this->chatLeft_;
+
+    // Dividers between streams (the same order fitAll walks them).
+    QJsonArray splitters;
+    if (this->root_ != nullptr)
+    {
+        QList<QSplitter *> all{this->root_};
+        all += this->root_->findChildren<QSplitter *>(
+            QString(), Qt::FindDirectChildrenOnly);
+        for (auto *s : all)
+        {
+            QJsonArray sizes;
+            for (int size : s->sizes())
+            {
+                sizes.append(size);
+            }
+            splitters.append(QJsonObject{
+                {"manual", s->property("manual").toBool()},
+                {"sizes", sizes},
+            });
+        }
+    }
+    state["splitters"] = splitters;
+
+    // Each stream's video/chat divider.
+    QJsonArray panes;
+    const int n = paneCount(this->layout_);
+    for (int i = 0; i < n && i < this->panes_.size(); i++)
+    {
+        panes.append(this->panes_[i]->dividerState());
+    }
+    state["panes"] = panes;
+    return state;
+}
+
+void WatchWindow::saveLayoutState()
+{
+    if (!this->layoutApplied_)
+    {
+        return;
+    }
+    auto session = loadWatchSession();
+    auto states = session["layoutStates"].toObject();
+    states[QString::number(int(this->layout_))] = this->captureLayoutState();
+    session["layoutStates"] = states;
+    saveWatchSession(session);
+}
+
+void WatchWindow::restoreLayoutState(const QJsonObject &state)
+{
+    const auto geometry =
+        QByteArray::fromBase64(state["geometry"].toString().toLatin1());
+    if (!geometry.isEmpty() && !this->isFullScreen())
+    {
+        this->restoreGeometry(geometry);
+    }
+
+    // The dividers go back once the new layout and window size have
+    // settled (rebuildLayout and the resize fit everything first).
+    QTimer::singleShot(150, this, [this, state] {
+        if (this->root_ == nullptr)
+        {
+            return;
+        }
+        QList<QSplitter *> all{this->root_};
+        all += this->root_->findChildren<QSplitter *>(
+            QString(), Qt::FindDirectChildrenOnly);
+        const auto splitters = state["splitters"].toArray();
+        for (int i = 0; i < all.size() && i < splitters.size(); i++)
+        {
+            const auto saved = splitters[i].toObject();
+            if (!saved["manual"].toBool())
+            {
+                continue;  // fitted: already right for this window
+            }
+            QList<int> sizes;
+            for (const auto &v : saved["sizes"].toArray())
+            {
+                sizes.append(v.toInt());
+            }
+            if (sizes.size() == all[i]->count())
+            {
+                all[i]->setSizes(sizes);
+                all[i]->setProperty("manual", true);
+            }
+        }
+
+        const auto panes = state["panes"].toArray();
+        const int n = paneCount(this->layout_);
+        for (int i = 0; i < n && i < this->panes_.size() && i < panes.size();
+             i++)
+        {
+            this->panes_[i]->restoreDividerState(panes[i].toObject());
+        }
+        this->scheduleTitleSpacer();
+    });
 }
 
 WatchRequest WatchWindow::currentRequest() const
@@ -944,6 +1086,7 @@ void WatchWindow::resizeEvent(QResizeEvent *event)
 void WatchWindow::closeEvent(QCloseEvent *event)
 {
     this->saveSession();
+    this->saveLayoutState();
     getSettings()->watchWindowGeometry.setValue(
         QString::fromLatin1(this->saveGeometry().toBase64()));
     for (auto *p : this->panes_)

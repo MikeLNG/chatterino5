@@ -132,6 +132,13 @@ choose it, then Watch.
 On an LG DualUp (2560×2880) each 2×2 corner is 1280×1440: a 1280×720 video
 with 720px of chat under it.
 
+Each layout remembers how you last used it: the window's size, position and
+maximised state, Flip rows / Flip side, the dividers between streams and
+every video/chat divider. Switching to a layout (or opening a Watch window
+in it) brings that back; a layout you haven't used yet keeps the current
+window. Full screen isn't remembered, and a window snapped with Windows
+Snap comes back at the same place and size but no longer counts as snapped.
+
 - **Flip rows** (Ctrl+F): swap the top and bottom rows (2 stacked, 3 and 4
   streams).
 - **Flip side** (Ctrl+Shift+F): put the chat on the other side of the video

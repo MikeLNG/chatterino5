@@ -1710,6 +1710,21 @@ ChatPlacement WatchPane::chatPlacement() const
     return this->placement_;
 }
 
+QJsonObject WatchPane::dividerState() const
+{
+    return {
+        {"chat", this->manualChatSize_},
+        {"collapsed", this->chatCollapsed_},
+    };
+}
+
+void WatchPane::restoreDividerState(const QJsonObject &state)
+{
+    this->chatCollapsed_ = state["collapsed"].toBool(false);
+    this->manualChatSize_ = state["chat"].toInt(-1);
+    this->applySizes();
+}
+
 int WatchPane::handleSpace() const
 {
     // setSizes() shares out the splitter minus its handle; sizes that add up

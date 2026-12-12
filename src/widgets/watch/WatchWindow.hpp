@@ -7,6 +7,7 @@
 #include "widgets/BaseWindow.hpp"
 #include "widgets/watch/WatchDialog.hpp"
 
+#include <QJsonObject>
 #include <QList>
 #include <QPointer>
 
@@ -74,6 +75,11 @@ private:
     void flipSide();
     void toggleFullscreen();
     void saveSession();
+    /// Each layout remembers the window (size, position, maximised) and
+    /// every divider from when it was last used.
+    QJsonObject captureLayoutState() const;
+    void saveLayoutState();
+    void restoreLayoutState(const QJsonObject &state);
     void installShortcuts();
     void updateToolbar();
 
@@ -81,6 +87,8 @@ private:
     bool flipRows_ = false;
     bool chatLeft_ = false;
     int activePane_ = 0;
+    /// apply() has run (so layout_ is a layout in use).
+    bool layoutApplied_ = false;
 
     QList<WatchPane *> panes_;
     QWidget *area_;

@@ -84,6 +84,10 @@ public:
     /// while it's hidden.
     int chatSize() const;
     bool chatBelow() const;
+    /// The video/chat divider, to remember it per layout:
+    /// {"chat": dragged chat size or -1 for the 16:9 fit, "collapsed"}.
+    QJsonObject dividerState() const;
+    void restoreDividerState(const QJsonObject &state);
     /// Right edge of the video (not its chat), in window coordinates.
     int videoRightInWindow() const;
 
