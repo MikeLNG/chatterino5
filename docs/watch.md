@@ -218,6 +218,12 @@ Snap comes back at the same place and size but no longer counts as snapped.
   orange once you're 3s or more behind (after pausing or buffering). Click
   it to jump to live, instantly. Hover for the breakdown. It never speeds
   playback up to catch up.
+- **Captions** (closed captions the streamer sends) are hidden by default.
+  When a stream has them, a **CC** button appears left of 🔊 in the player
+  bar; it turns purple while they're on. They show like on Twitch: bottom
+  centre, white on a see-through dark box. On only for that stream: a
+  different channel in the pane starts with them off. Subtitles that are
+  part of the game or the picture itself can't be turned off.
 - Streams play about **4 s behind** the newest video (a safe buffer), and
   jumping to live or un-pausing goes back to that point, not the very
   edge, so they don't stutter. If one still stutters, that stream keeps 2 s

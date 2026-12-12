@@ -132,6 +132,9 @@ private:
     void showMessage(const QString &text);
     void showVideo();
     void updateHeader();
+    /// Shows the CC button if the stream has captions, and keeps them
+    /// shown or hidden.
+    void updateCaptions();
     void updateMuteButton();
     /// The ⋯ menu; with quickControls (right-click on the video), pause,
     /// jump to live, mute and reload come first.
@@ -193,6 +196,9 @@ private:
     QToolButton *pauseButton_;
     QToolButton *reloadButton_;
     QToolButton *muteButton_;
+    /// Captions on / off; shown only when the stream has captions.
+    QToolButton *ccButton_{};
+    bool captionsOn_ = false;
     QSlider *volumeSlider_;
     QToolButton *moreButton_;
     /// The dark grey player bar under the video: ⏸ ⟳ … 🔊 volume Source ⛶

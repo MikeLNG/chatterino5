@@ -71,6 +71,21 @@ MpvWidget::MpvWidget(QWidget *parent)
     // After running dry, refill a few seconds before playing again (the
     // pane raises this after a stutter).
     opt("cache-pause-wait", "2");
+    // Captions: hidden until the pane's CC button turns them on. When on,
+    // ignore their own placement (which overlaps and sits wherever the
+    // caption data says) and show them like Twitch does: bottom centre,
+    // white on a see-through dark box, one line under the other.
+    opt("sid", "no");
+    opt("sub-ass-override", "strip");
+    if (api->setOptionString(this->mpv_, "sub-border-style", "background-box") <
+        0)
+    {
+        opt("sub-border-style", "opaque-box");
+    }
+    opt("sub-back-color", "#B0000000");
+    opt("sub-color", "#FFFFFFFF");
+    opt("sub-font-size", "36");
+    opt("sub-margin-y", "28");
 
     if (api->initialize(this->mpv_) < 0)
     {
@@ -179,6 +194,41 @@ bool MpvWidget::intProperty(const char *name, qint64 &value) const
     }
     value = v;
     return true;
+}
+
+QString MpvWidget::captionTrack() const
+{
+    qint64 count = 0;
+    if (!this->intProperty("track-list/count", count))
+    {
+        return {};
+    }
+    for (qint64 i = 0; i < count; i++)
+    {
+        const auto base = "track-list/" + QByteArray::number(i);
+        if (this->stringProperty(QByteArray(base + "/type").constData()) ==
+            "sub")
+        {
+            return this->stringProperty(QByteArray(base + "/id").constData());
+        }
+    }
+    return {};
+}
+
+void MpvWidget::showCaptions(const QString &trackId)
+{
+    const auto *api = mpvApi();
+    if (api == nullptr || this->mpv_ == nullptr)
+    {
+        return;
+    }
+    const QString wanted = trackId.isEmpty() ? QString("no") : trackId;
+    // mpv can pick up a captions track on its own when it first appears,
+    // and a reload resets it, so this is checked again every second.
+    if (this->stringProperty("sid") != wanted)
+    {
+        api->setPropertyString(this->mpv_, "sid", wanted.toUtf8().constData());
+    }
 }
 
 QString MpvWidget::stringProperty(const char *name) const

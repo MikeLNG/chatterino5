@@ -35,6 +35,12 @@ public:
     void setVolume(int volume);
     void setMuted(bool muted);
 
+    /// The id of the stream's closed-captions track, or empty if it has none
+    /// (Twitch streams can carry captions inside the video).
+    QString captionTrack() const;
+    /// Shows captions from trackId, or hides them if trackId is empty.
+    void showCaptions(const QString &trackId);
+
     /// Seconds between what's playing and the newest video already
     /// downloaded (the live edge, for a live stream). -1 if unknown.
     double behindLive() const;

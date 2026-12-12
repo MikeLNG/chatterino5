@@ -404,7 +404,20 @@ WatchPane::WatchPane(int index, QWidget *parent)
         "border-top: 1px solid #3c3c44; }"
         "#watchPaneControls QToolButton { border: none; padding: 1px 5px; "
         "border-radius: 3px; }"
-        "#watchPaneControls QToolButton:hover { background: #3a3a42; }");
+        "#watchPaneControls QToolButton:hover { background: #3a3a42; }"
+        "#watchPaneControls QToolButton#ccButton { font-weight: bold; }"
+        "#watchPaneControls QToolButton#ccButton:checked { background: "
+        "#9147ff; color: white; }");
+    this->ccButton_ =
+        makeButton(this->controls_, "CC", "Captions (sent by the streamer)");
+    this->ccButton_->setObjectName("ccButton");
+    this->ccButton_->setCheckable(true);
+    this->ccButton_->hide();
+    QObject::connect(this->ccButton_, &QToolButton::clicked, this,
+                     [this](bool checked) {
+                         this->captionsOn_ = checked;
+                         this->updateCaptions();
+                     });
     this->fullscreenButton_ = makeButton(
         this->controls_, "⛶", "Full screen (or double-click the video)");
     {
@@ -414,6 +427,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
         cl->addWidget(this->pauseButton_);
         cl->addWidget(this->reloadButton_);
         cl->addStretch(1);
+        cl->addWidget(this->ccButton_);
         cl->addWidget(this->muteButton_);
         cl->addWidget(this->volumeSlider_);
         cl->addWidget(new BarSeparator(this->controls_));
@@ -526,6 +540,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->dataTimer_ = new QTimer(this);
     this->dataTimer_->setInterval(1000);
     QObject::connect(this->dataTimer_, &QTimer::timeout, this, [this] {
+        this->updateCaptions();
         qint64 speed = 0;
         if (this->video_ != nullptr && !this->config_.channel.isEmpty() &&
             this->video_->intProperty("cache-speed", speed) && speed > 0)
@@ -783,6 +798,11 @@ void WatchPane::setConfig(const PaneConfig &config)
     this->video_->setMuted(this->config_.muted);
     this->updateMuteButton();
 
+    if (channelChanged)
+    {
+        // Captions are on only for the stream they were turned on for.
+        this->captionsOn_ = false;
+    }
     if (channelChanged || this->chat_->getChannel()->isEmpty())
     {
         if (this->config_.channel.isEmpty())
@@ -1457,6 +1477,29 @@ void WatchPane::updateHeader()
                      this->sources_.at(this->sourceIndex_).label));
     }
     this->updateSeparators();
+}
+
+void WatchPane::updateCaptions()
+{
+    if (this->video_ == nullptr)
+    {
+        return;
+    }
+    const QString track = this->config_.channel.isEmpty()
+                              ? QString()
+                              : this->video_->captionTrack();
+    const bool has = !track.isEmpty();
+    if (this->ccButton_->isHidden() == has)
+    {
+        this->ccButton_->setVisible(has);
+    }
+    if (this->ccButton_->isChecked() != this->captionsOn_)
+    {
+        this->ccButton_->setChecked(this->captionsOn_);
+    }
+    this->ccButton_->setToolTip(this->captionsOn_ ? "Hide captions"
+                                                  : "Show captions");
+    this->video_->showCaptions(this->captionsOn_ ? track : QString());
 }
 
 void WatchPane::updateMuteButton()
