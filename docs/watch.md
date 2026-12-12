@@ -278,6 +278,11 @@ The player is libmpv, loaded at runtime. Windows builds from CI ship
 (e.g. `libmpv2` on Debian/Ubuntu) or set its path in settings. Without
 libmpv, chat still works and the video panes explain what is missing.
 
+A pane only gets its video surface once it is on screen. When a stream
+starts before that (e.g. a new pane in a bigger layout) or the surface is
+recreated (layout changes), mpv's video is switched back on as soon as the
+surface exists, so the pane never stays black with only sound playing.
+
 ## Diagnostics (stutters)
 
 - **⋯ → Record diagnostics** starts a log for that pane (● REC shows in its

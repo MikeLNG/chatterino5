@@ -322,15 +322,19 @@ void MpvWidget::initializeGL()
     api->renderContextSetUpdateCallback(this->render_, &MpvWidget::onUpdate,
                                         this);
 
-    if (this->hadRenderContext_)
+    // libmpv turns video off when a stream needs a picture while there is
+    // no render context: when the stream opened before this pane was ever
+    // shown (a new pane in a bigger layout), or when Qt recreated our GL
+    // context (layout changes). The sound keeps playing over a black pane.
+    // There can't be a working picture without a render context, so if a
+    // stream is loaded, select its video again ("no" then "auto" makes sure
+    // mpv sees a change even when the option still reads "auto").
+    if (!this->stringProperty("path").isEmpty())
     {
-        // libmpv disables video when its render context is freed (which
-        // happens when Qt recreates our GL context, e.g. after the Watch
-        // layout changes). Turn video back on for the stream that is
-        // still playing.
+        api->setPropertyString(this->mpv_, "vid", "no");
         api->setPropertyString(this->mpv_, "vid", "auto");
+        Q_EMIT this->videoRestored();
     }
-    this->hadRenderContext_ = true;
 }
 
 void MpvWidget::paintGL()

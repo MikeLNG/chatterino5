@@ -65,6 +65,9 @@ Q_SIGNALS:
     void wheelVolume(int delta);
     /// mpv's own log line (warnings and errors, when enabled)
     void logMessage(const QString &level, const QString &text);
+    /// Video was switched back on after a new render context (see
+    /// initializeGL)
+    void videoRestored();
 
 protected:
     void initializeGL() override;
@@ -83,7 +86,6 @@ private:
     mpv_handle *mpv_ = nullptr;
     mpv_render_context *render_ = nullptr;
     bool stopping_ = false;
-    bool hadRenderContext_ = false;
 };
 
 }  // namespace chatterino::watch

@@ -641,6 +641,10 @@ WatchPane::WatchPane(int index, QWidget *parent)
         this->statusLabel_->setText("Stream ended, reconnecting…");
         this->retryTimer_->start(ENDED_RETRY_MS);
     });
+    QObject::connect(this->video_, &MpvWidget::videoRestored, this, [this] {
+        this->logEvent(
+            QStringLiteral("Video output restarted (new GL context)"));
+    });
     QObject::connect(
         this->video_, &MpvWidget::bufferingChanged, this,
         [this](bool buffering) {
