@@ -19,6 +19,11 @@ Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 Starting a stream (from the Watch dialog or the Following tab) minimises the
 main Chatterino window, so it doesn't sit half-visible behind the video.
 
+**Pinning to the taskbar:** pin `chatterino.exe` itself and extract each new
+build over the same folder. The open window then shares the pinned button.
+(Windows pop-up live notifications, if turned on, re-tag the window once the
+first one shows, which can split the button again for that session.)
+
 ## Following tab
 
 The first tab of the main window is **Following**: the channels you follow

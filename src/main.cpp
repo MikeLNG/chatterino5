@@ -29,9 +29,6 @@
 #include <QMessageBox>
 #include <QSslSocket>
 #include <QStringList>
-#ifdef Q_OS_WIN
-#    include <shobjidl_core.h>
-#endif
 
 #include <iostream>
 #include <memory>
@@ -50,10 +47,10 @@ int main(int argc, char **argv)
     // which further leads to GNOME not being able to match the window to the desktop file,
     // so it shows up without any name or icon.
     QGuiApplication::setDesktopFileName("com.chatterino.chatterino");
-#ifdef Q_OS_WIN
-    SetCurrentProcessExplicitAppUserModelID(
-        Version::instance().appUserModelID().c_str());
-#endif
+    // Chatterino5: no explicit AppUserModelID on Windows. Windows then groups
+    // the taskbar button by the exe's path, so pinning chatterino.exe from
+    // the extracted zip works (an explicit ID only matches a shortcut that
+    // carries it, like the one upstream's installer makes).
 
     const Args args(a);
     const Modes modes(args);
