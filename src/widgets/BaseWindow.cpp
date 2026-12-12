@@ -1156,6 +1156,12 @@ void BaseWindow::calcButtonsSizes()
 #endif
 }
 
+void BaseWindow::setTitleBarColor(const QColor &color)
+{
+    this->titleBarColor_ = color;
+    this->update();
+}
+
 void BaseWindow::drawCustomWindowFrame(QPainter &painter)
 {
 #ifdef USEWINSDK
@@ -1189,6 +1195,17 @@ void BaseWindow::drawCustomWindowFrame(QPainter &painter)
                 painter.fillRect(1, 1, this->realBounds_.width() - 2,
                                  this->realBounds_.height() - 2, bg);
             }
+        }
+
+        if (this->titleBarColor_ && this->ui_.titlebarBox != nullptr)
+        {
+            painter.resetTransform();
+            const int inset =
+                this->isMaximized_ || isWindows11OrGreater() ? 0 : 1;
+            const int bottom = this->ui_.titlebarBox->geometry().bottom() + 1;
+            painter.fillRect(
+                QRect(inset, inset, this->width() - 2 * inset, bottom - inset),
+                *this->titleBarColor_);
         }
     }
 #endif

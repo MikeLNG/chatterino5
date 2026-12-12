@@ -515,8 +515,9 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
 
     // Header
     {
-        auto *row = new QHBoxLayout;
-        row->setContentsMargins(MARGIN, 10, MARGIN, 0);
+        this->header_ = new QWidget;
+        auto *row = new QHBoxLayout(this->header_);
+        row->setContentsMargins(MARGIN, 8, MARGIN, 8);
         row->setSpacing(10);
         auto *live = new QLabel("<b>Live now</b>");
         this->countLabel_ = new QLabel;
@@ -534,7 +535,7 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
         row->addWidget(this->refreshButton_);
         row->addStretch(1);
         row->addWidget(this->hintLabel_);
-        root->addLayout(row);
+        root->addWidget(this->header_);
     }
 
     this->statusLabel_ = new QLabel;
@@ -583,6 +584,10 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
     cl->addWidget(this->grid_);
     cl->addStretch(1);
     this->scroll_->setWidget(content);
+    // See-through, so the cards sit on this view's own background (the
+    // default grey looked like a separate window).
+    this->scroll_->viewport()->setAutoFillBackground(false);
+    content->setAutoFillBackground(false);
     root->addWidget(this->scroll_, 1);
 
     QObject::connect(&feed, &FollowingFeed::updated, this, [this] {
@@ -612,6 +617,21 @@ FollowingView::FollowingView(Mode mode, QWidget *parent)
     this->refreshList();
     this->refreshQueueBar();
     this->refreshHint();
+}
+
+void FollowingView::paintEvent(QPaintEvent * /*event*/)
+{
+    QPainter painter(this);
+    const auto *theme = getTheme();
+    painter.fillRect(this->rect(), theme->messages.backgrounds.regular);
+    if (this->header_ != nullptr)
+    {
+        const int bottom = this->header_->geometry().bottom() + 1;
+        painter.fillRect(QRect(0, 0, this->width(), bottom),
+                         theme->window.background);
+        painter.fillRect(QRect(0, bottom - 1, this->width(), 1),
+                         theme->tabs.dividerLine);
+    }
 }
 
 void FollowingView::showEvent(QShowEvent *event)

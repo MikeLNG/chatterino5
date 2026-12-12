@@ -16,6 +16,10 @@ You can also start from the **Following** tab (below). Every click there
 opens a **new** Watch window, so several can be open at once. **▶ Watch…**,
 Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
+Starting a stream (from the Watch dialog or the Following tab) minimises the
+main Chatterino window, so it doesn't sit half-visible behind the video. The
+Watch window has a purple title bar so the two are easy to tell apart.
+
 ## Following tab
 
 The first tab of the main window is **Following**: the channels you follow
@@ -24,6 +28,9 @@ category), favourites first, then by most viewers. It can't be closed, renamed, 
 out, and it isn't saved with your tabs. It refreshes every minute while it's
 on screen; **⟳ Refresh** does it now. It needs Chatterino to be logged in to
 Twitch.
+
+The cards sit on the same near-black as chat, under a slightly lighter
+header strip, so the page doesn't look like a separate window.
 
 - **Click a card**: opens a new Watch window in your **default layout**.
   With 2 or more streams it first asks which position the stream goes in;

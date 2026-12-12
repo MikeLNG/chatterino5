@@ -84,6 +84,9 @@ protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    /// Cards on the chat background (near-black in dark themes); the strip
+    /// above them a step lighter with a divider line.
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     void refreshList();
@@ -106,6 +109,8 @@ private:
     QLabel *countLabel_{};
     QLabel *hintLabel_{};
     QPushButton *refreshButton_{};
+    /// The "Live now · Refresh · hint" row (the strip ends under it).
+    QWidget *header_{};
     QLineEdit *typed_{};
     QLabel *statusLabel_{};
     QScrollArea *scroll_{};

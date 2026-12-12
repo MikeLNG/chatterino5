@@ -178,6 +178,10 @@ protected:
 
     std::optional<QColor> overrideBackgroundColor_;
 
+    /// Colours the custom title bar row (Windows custom frame only).
+    void setTitleBarColor(const QColor &color);
+    std::optional<QColor> titleBarColor_;
+
 private:
     void init();
 

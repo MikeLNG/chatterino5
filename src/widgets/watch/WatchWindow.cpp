@@ -4,12 +4,15 @@
 
 #include "widgets/watch/WatchWindow.hpp"
 
+#include "Application.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/watch/FollowingView.hpp"
 #include "widgets/watch/WatchPane.hpp"
+#include "widgets/Window.hpp"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -139,6 +142,25 @@ QToolButton *toolButton(const QString &text, const QString &tooltip)
     return b;
 }
 
+/// Minimises the main Chatterino window when a stream starts, so it doesn't
+/// sit half-visible behind the Watch window.
+void minimiseMainWindow(const WatchRequest &request)
+{
+    const bool hasStream = std::any_of(
+        request.panes.begin(), request.panes.end(), [](const PaneConfig &p) {
+            return !p.channel.isEmpty();
+        });
+    if (!hasStream)
+    {
+        return;
+    }
+    auto &main = getApp()->getWindows()->getMainWindow();
+    if (main.isVisible() && !main.isMinimized())
+    {
+        main.showMinimized();
+    }
+}
+
 }  // namespace
 
 WatchWindow::WatchWindow()
@@ -150,6 +172,9 @@ WatchWindow::WatchWindow()
     // don't turn into a resize grip.
     this->setResizeBorderWidth(4);
     this->setWindowTitle("Chatterino - Watch");
+    // A purple title bar, so the Watch window is easy to tell apart from the
+    // main window.
+    this->setTitleBarColor(QColor(0x2b, 0x1d, 0x4a));
 
     const QString hintText =
         "Click a video to pause / play · double-click for full screen";
@@ -379,6 +404,7 @@ void WatchWindow::openDialog(QWidget *parent, const QString &channel)
     window->raise();
     window->activateWindow();
     window->apply(dialog.result());
+    minimiseMainWindow(dialog.result());
 }
 
 WatchWindow *WatchWindow::openNew(const WatchRequest &request)
@@ -397,6 +423,7 @@ WatchWindow *WatchWindow::openNew(const WatchRequest &request)
     window->raise();
     window->activateWindow();
     window->apply(request);
+    minimiseMainWindow(request);
     return window;
 }
 
