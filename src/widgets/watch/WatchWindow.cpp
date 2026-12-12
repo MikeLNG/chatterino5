@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
+#include "util/WindowsHelper.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/dialogs/ColourGroupsPanel.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
@@ -173,6 +174,18 @@ WatchWindow::WatchWindow()
     this->setResizeBorderWidth(4);
     this->setWindowTitle("Chatterino - Watch");
 
+#ifdef USEWINSDK
+    {
+        // Its own taskbar button (one per Watch window), so it can be
+        // minimised / restored with one click instead of sharing the main
+        // window's button.
+        static int nextWatchId = 1;
+        setWindowAppUserModelID(
+            reinterpret_cast<HWND>(this->winId()),
+            QString("Chatterino5.Watch.%1").arg(nextWatchId++));
+    }
+#endif
+
     const QString hintText =
         "Click a video to pause / play · double-click for full screen";
 
@@ -326,6 +339,13 @@ WatchWindow::WatchWindow()
 WatchWindow::~WatchWindow()
 {
     this->saveLayoutState();
+#ifdef USEWINSDK
+    if (this->internalWinId() != 0)
+    {
+        setWindowAppUserModelID(reinterpret_cast<HWND>(this->internalWinId()),
+                                {});
+    }
+#endif
     for (auto *p : this->panes_)
     {
         p->stopPlayback();

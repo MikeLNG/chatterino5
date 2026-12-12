@@ -15,6 +15,8 @@
 #ifdef USEWINSDK
 
 #    include <Ole2.h>
+#    include <propsys.h>
+#    include <shellapi.h>
 #    include <ShellScalingApi.h>
 #    include <Shlwapi.h>
 #    include <VersionHelpers.h>
@@ -137,6 +139,37 @@ QString getAssociatedExecutable(AssociationQueryType queryType, LPCWSTR query)
     }
     delete[] buf;
     return result;
+}
+
+void setWindowAppUserModelID(HWND hwnd, const QString &id)
+{
+    // PKEY_AppUserModel_ID, spelled out so no extra GUID library is needed.
+    static const PROPERTYKEY appUserModelIdKey = {
+        {0x9F4C2855,
+         0x9F79,
+         0x4B39,
+         {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}},
+        5,
+    };
+
+    IPropertyStore *store = nullptr;
+    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) ||
+        store == nullptr)
+    {
+        return;
+    }
+
+    std::wstring value = id.toStdWString();
+    PROPVARIANT pv;
+    PropVariantInit(&pv);
+    if (!value.empty())
+    {
+        pv.vt = VT_LPWSTR;
+        pv.pwszVal = value.data();
+    }
+    store->SetValue(appUserModelIdKey, pv);
+    store->Commit();
+    store->Release();
 }
 
 }  // namespace chatterino

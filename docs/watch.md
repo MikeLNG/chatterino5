@@ -24,6 +24,10 @@ build over the same folder. The open window then shares the pinned button.
 (Windows pop-up live notifications, if turned on, re-tag the window once the
 first one shows, which can split the button again for that session.)
 
+Each Watch window has its **own taskbar button** (not grouped with the main
+window), so one click minimises or restores it. These buttons can't be
+pinned; they go away when the Watch window closes.
+
 ## Following tab
 
 The first tab of the main window is **Following**: the channels you follow

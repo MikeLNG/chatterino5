@@ -23,6 +23,10 @@ void setRegisteredForStartup(bool isRegistered);
 
 QString getAssociatedExecutable(AssociationQueryType queryType, LPCWSTR query);
 
+/// Gives one window its own taskbar ID, so it gets its own taskbar button
+/// instead of grouping with the app's other windows. An empty id clears it.
+void setWindowAppUserModelID(HWND hwnd, const QString &id);
+
 }  // namespace chatterino
 
 #endif
