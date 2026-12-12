@@ -172,9 +172,6 @@ WatchWindow::WatchWindow()
     // don't turn into a resize grip.
     this->setResizeBorderWidth(4);
     this->setWindowTitle("Chatterino - Watch");
-    // A purple title bar, so the Watch window is easy to tell apart from the
-    // main window.
-    this->setTitleBarColor(QColor(0x2b, 0x1d, 0x4a));
 
     const QString hintText =
         "Click a video to pause / play · double-click for full screen";

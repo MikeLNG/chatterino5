@@ -17,8 +17,7 @@ opens a **new** Watch window, so several can be open at once. **▶ Watch…**,
 Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
 Starting a stream (from the Watch dialog or the Following tab) minimises the
-main Chatterino window, so it doesn't sit half-visible behind the video. The
-Watch window has a purple title bar so the two are easy to tell apart.
+main Chatterino window, so it doesn't sit half-visible behind the video.
 
 ## Following tab
 
