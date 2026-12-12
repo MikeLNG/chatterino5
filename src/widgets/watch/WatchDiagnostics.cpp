@@ -266,6 +266,9 @@ void WatchDiagnostics::sample()
                     : QStringLiteral("buf -"),
         speed >= 0 ? "dl " + mbps(double(speed) * 8) : "dl -",
         bitrate > 0 ? "br " + mbps(bitrate) : "br -",
+        this->downloaded ? QStringLiteral("total %1 MB")
+                               .arg(this->downloaded() / 1e6, 0, 'f', 1)
+                         : QStringLiteral("total -"),
         QStringLiteral("fps %1/%2")
             .arg(fps > 0 ? QString::number(fps, 'f', 1) : "-",
                  streamFps > 0 ? QString::number(streamFps, 'f', 0) : "-"),

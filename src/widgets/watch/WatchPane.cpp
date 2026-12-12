@@ -368,6 +368,10 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->channelButton_);
     addItem(this->categoryLabel_);
     addItem(this->infoLabel_, 1);
+    // Data downloaded, left of the quality.
+    this->dataLabel_ = new QLabel(this->header_);
+    this->dataLabel_->setStyleSheet("color: #d8d8e0;");
+    addItem(this->dataLabel_);
     addItem(this->qualityButton_);
     addItem(this->statusLabel_);
     this->recLabel_ = new QLabel(this->header_);
@@ -517,6 +521,43 @@ WatchPane::WatchPane(int index, QWidget *parent)
         this->updateLatency();
     });
     this->latencyTimer_->start();
+    // Data downloaded: mpv's download speed, added up every second.
+    this->countingSince_.start();
+    this->dataTimer_ = new QTimer(this);
+    this->dataTimer_->setInterval(1000);
+    QObject::connect(this->dataTimer_, &QTimer::timeout, this, [this] {
+        qint64 speed = 0;
+        if (this->video_ != nullptr && !this->config_.channel.isEmpty() &&
+            this->video_->intProperty("cache-speed", speed) && speed > 0)
+        {
+            this->bytesDownloaded_ += double(speed);
+            Q_EMIT this->downloadedChanged();
+        }
+        if (this->bytesDownloaded_ <= 0)
+        {
+            return;
+        }
+        this->dataLabel_->setText("⇣ " + formatBytes(this->bytesDownloaded_));
+        double bitrate = -1;
+        if (this->video_ != nullptr)
+        {
+            this->video_->doubleProperty("video-bitrate", bitrate);
+        }
+        const auto minutes = this->countingSince_.elapsed() / 60000;
+        this->dataLabel_->setToolTip(
+            QStringLiteral("Downloaded by this pane since the Watch window "
+                           "opened (video + audio, estimated)\n"
+                           "Now: %1 Mb/s\nStream bitrate: %2\n"
+                           "Counting for %3 h %4 min")
+                .arg(double(speed) * 8 / 1e6, 0, 'f', 1)
+                .arg(bitrate > 0
+                         ? QString::number(bitrate / 1e6, 'f', 1) + " Mb/s"
+                         : QString("-"))
+                .arg(minutes / 60)
+                .arg(minutes % 60));
+        this->updateSeparators();
+    });
+    this->dataTimer_->start();
     this->edgeTimer_ = new QTimer(this);
     this->edgeTimer_->setInterval(4000);
     QObject::connect(this->edgeTimer_, &QTimer::timeout, this, [this] {
@@ -1469,6 +1510,9 @@ void WatchPane::setRecording(bool recording, bool reveal)
     {
         this->diagnostics_ =
             new WatchDiagnostics(this->video_, this->config_.channel, this);
+        this->diagnostics_->downloaded = [this] {
+            return this->bytesDownloaded_;
+        };
         this->diagnostics_->context = [this] {
             QString text = this->statusLabel_->text();
             if (this->lastPlaylistMs_ >= 0)
@@ -1708,6 +1752,21 @@ void WatchPane::setChatPlacement(ChatPlacement placement)
 ChatPlacement WatchPane::chatPlacement() const
 {
     return this->placement_;
+}
+
+double WatchPane::bytesDownloaded() const
+{
+    return this->bytesDownloaded_;
+}
+
+QString WatchPane::formatBytes(double bytes)
+{
+    const double mb = bytes / 1e6;
+    if (mb >= 1000)
+    {
+        return QString::number(mb / 1000, 'f', 1) + " GB";
+    }
+    return QString::number(mb, 'f', mb < 10 ? 1 : 0) + " MB";
 }
 
 QJsonObject WatchPane::dividerState() const

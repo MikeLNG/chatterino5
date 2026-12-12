@@ -203,6 +203,16 @@ WatchWindow::WatchWindow()
         addLabel("▶ Watch…", "Pick streams (Ctrl+N)\n" + hintText, [this] {
             WatchWindow::openDialog(this);
         });
+        auto *dataLabel =
+            addLabel({},
+                     "Downloaded by all streams since this window opened "
+                     "(video + audio, estimated)",
+                     [] {});
+        dataLabel->hide();
+        this->setDataText_ = [dataLabel](const QString &text) {
+            dataLabel->setText(text);
+            dataLabel->setVisible(!text.isEmpty());
+        };
     }
     else
     {
@@ -224,6 +234,14 @@ WatchWindow::WatchWindow()
         auto *hint = new QLabel(hintText);
         hint->setStyleSheet("color: gray;");
 
+        auto *dataLabel = new QLabel;
+        dataLabel->setToolTip("Downloaded by all streams since this window "
+                              "opened (video + audio, estimated)");
+        this->setDataText_ = [dataLabel](const QString &text) {
+            dataLabel->setText(text);
+        };
+        tl->addWidget(dataLabel);
+        tl->addSpacing(12);
         tl->addWidget(watchButton);
         tl->addSpacing(12);
         tl->addWidget(layoutLabel);
@@ -451,6 +469,18 @@ WatchPane *WatchWindow::pane(int index)
         });
         QObject::connect(p, &WatchPane::configChanged, this, [this] {
             this->saveSession();
+        });
+        QObject::connect(p, &WatchPane::downloadedChanged, this, [this] {
+            double total = 0;
+            for (auto *pane : this->panes_)
+            {
+                total += pane->bytesDownloaded();
+            }
+            if (this->setDataText_)
+            {
+                this->setDataText_("⇣ " + WatchPane::formatBytes(total) +
+                                   " total");
+            }
         });
         this->panes_.append(p);
     }

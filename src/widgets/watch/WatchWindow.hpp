@@ -98,6 +98,8 @@ private:
     // Controls live in the title bar (Windows custom frame) or, without a
     // custom frame, in a toolbar row.
     std::function<void(const QString &)> setLayoutText_;
+    /// The data all panes downloaded ("⇣ 1.4 GB total").
+    std::function<void(const QString &)> setDataText_;
     QWidget *flipRowsControl_ = nullptr;
     QWidget *flipSideControl_ = nullptr;
 };

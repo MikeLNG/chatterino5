@@ -72,8 +72,15 @@ colours. The rest of the settings are plain Chatterino.
 - The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
   in the window's title bar.
 - Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
-  viewers, the **channel**, the category, **Source ▾** (quality), then
-  the playing quality and proxy, ⚑ and ⋯. Faint lines separate the items.
+  viewers, the **channel**, the category, ⇣ data downloaded,
+  **Source ▾** (quality), then the playing quality and proxy, ⚑ and ⋯.
+  Faint lines separate the items.
+- ⇣ counts the video and audio each pane has downloaded since its Watch
+  window opened (kept across channel changes and reloads); MB switches to
+  GB above 1,000 MB. Hover it for the current speed and the stream's
+  bitrate. The title bar shows the total for all panes, and diagnostics
+  logs include it. It is an estimate: mpv's download speed added up every
+  second.
 - Under each video is a dark grey player bar: ⏸/▶ and ⟳ reload on the
   left; 🔊 mute, volume and ⛶ full screen on the right.
 - The stream title is off by

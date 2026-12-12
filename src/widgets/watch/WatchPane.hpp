@@ -93,12 +93,20 @@ public:
 
     void setActive(bool active);
 
+    /// Video and audio downloaded by this pane since its Watch window opened
+    /// (an estimate: mpv's download speed added up every second).
+    double bytesDownloaded() const;
+    /// "412 MB", "1.4 GB"
+    static QString formatBytes(double bytes);
+
     /// Every pane in every Watch window.
     static const QList<WatchPane *> &all();
     /// The source playing now ("eu.luminous.dev", "direct", …), or empty.
     QString currentSourceLabel() const;
 
 Q_SIGNALS:
+    /// bytesDownloaded() went up (about once a second while playing).
+    void downloadedChanged();
     /// The proxy name in the purple bar was clicked.
     void proxySettingsRequested();
 
@@ -220,6 +228,10 @@ private:
 
     // Latency (the ⏱ button)
     QTimer *latencyTimer_{};
+    QTimer *dataTimer_{};
+    QLabel *dataLabel_{};
+    double bytesDownloaded_ = 0;
+    QElapsedTimer countingSince_;
     QTimer *edgeTimer_{};
     QNetworkAccessManager *nam_{};
     QString variantUrl_;

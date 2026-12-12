@@ -36,6 +36,8 @@ public:
 
     /// What's playing, e.g. "1080p60 · via eu.luminous.dev", for each line.
     std::function<QString()> context;
+    /// The pane's downloaded total (bytes), for each line.
+    std::function<double()> downloaded;
 
 private:
     void sample();
