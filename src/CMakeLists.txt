@@ -733,6 +733,8 @@ set(SOURCE_FILES
         widgets/watch/ProxyTable.hpp
         widgets/watch/StreamCards.cpp
         widgets/watch/StreamCards.hpp
+        widgets/watch/StreamPicker.cpp
+        widgets/watch/StreamPicker.hpp
         widgets/watch/StreamResolver.cpp
         widgets/watch/StreamResolver.hpp
         widgets/watch/WatchAuth.cpp

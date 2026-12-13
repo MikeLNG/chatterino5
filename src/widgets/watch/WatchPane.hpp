@@ -9,6 +9,7 @@
 #include <pajlada/signals/signalholder.hpp>
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -29,6 +30,8 @@ class Split;
 }  // namespace chatterino
 
 namespace chatterino::watch {
+
+class StreamPicker;
 
 class PlayButton;
 class WatchDiagnostics;
@@ -213,6 +216,11 @@ private:
     QToolButton *pauseButton_;
     QToolButton *reloadButton_;
     QToolButton *muteButton_;
+    /// "▸ Watch" in the purple bar: hover (or click) for the stream picker.
+    QToolButton *watchButton_{};
+    QPointer<StreamPicker> picker_;
+    QTimer *pickerOpenTimer_{};
+    void openPicker(bool pinned);
     /// Captions on / off; shown only when the stream has captions.
     QToolButton *ccButton_{};
     bool captionsOn_ = false;

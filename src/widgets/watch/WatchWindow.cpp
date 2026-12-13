@@ -222,9 +222,6 @@ WatchWindow::WatchWindow()
                  [this] {
                      ColourGroupsPanel::showPanel(this);
                  });
-        addLabel("▦ Following", "Live channels you follow", [this] {
-            showFollowingPanel(this);
-        });
         this->flipSideControl_ =
             addLabel("⇆ Flip side",
                      "Move chat to the other side (Ctrl+Shift+F)", [this] {
@@ -241,9 +238,14 @@ WatchWindow::WatchWindow()
         this->setLayoutText_ = [layoutLabel](const QString &text) {
             layoutLabel->setText(text);
         };
-        addLabel("▶ Watch…", "Pick streams (Ctrl+N)\n" + hintText, [this] {
-            WatchWindow::openDialog(this);
-        });
+        addLabel("▦ Layouts",
+                 "Layout and streams (Ctrl+N)\n"
+                 "Hover ▸ Watch in a stream's bar to switch just that "
+                 "stream.\n" +
+                     hintText,
+                 [this] {
+                     WatchWindow::openDialog(this);
+                 });
         auto *dataLabel =
             addLabel({},
                      "Downloaded by all streams since this window opened "
@@ -260,7 +262,8 @@ WatchWindow::WatchWindow()
         auto *toolbar = new QWidget;
         auto *tl = new QHBoxLayout(toolbar);
         tl->setContentsMargins(6, 2, 6, 2);
-        auto *watchButton = toolButton("▶ Watch…", "Pick streams (Ctrl+N)");
+        auto *watchButton =
+            toolButton("▦ Layouts", "Layout and streams (Ctrl+N)");
         auto *layoutLabel = new QLabel;
         auto *flipRows =
             toolButton("⇅ Flip rows", "Swap top and bottom (Ctrl+F)");
@@ -270,8 +273,6 @@ WatchWindow::WatchWindow()
             toolButton("⛶ Full screen", "Full screen (F11)");
         auto *coloursButton = toolButton(
             "🎨 Colours", "User colour groups and special message colours");
-        auto *followingButton =
-            toolButton("▦ Following", "Live channels you follow");
         auto *hint = new QLabel(hintText);
         hint->setStyleSheet("color: gray;");
 
@@ -292,7 +293,6 @@ WatchWindow::WatchWindow()
         tl->addStretch(1);
         tl->addWidget(hint);
         tl->addSpacing(12);
-        tl->addWidget(followingButton);
         tl->addWidget(coloursButton);
         tl->addWidget(fullscreenButton);
         layout->addWidget(toolbar);
@@ -308,9 +308,6 @@ WatchWindow::WatchWindow()
         });
         QObject::connect(fullscreenButton, &QToolButton::clicked, this, [this] {
             this->toggleFullscreen();
-        });
-        QObject::connect(followingButton, &QToolButton::clicked, this, [this] {
-            showFollowingPanel(this);
         });
         QObject::connect(coloursButton, &QToolButton::clicked, this, [this] {
             ColourGroupsPanel::showPanel(this);

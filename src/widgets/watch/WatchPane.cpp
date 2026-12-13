@@ -15,8 +15,10 @@
 #include "widgets/watch/MpvLoader.hpp"
 #include "widgets/watch/MpvWidget.hpp"
 #include "widgets/watch/PlayButton.hpp"
+#include "widgets/watch/StreamPicker.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 #include "widgets/watch/WatchDiagnostics.hpp"
+#include "widgets/watch/WatchDialog.hpp"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -368,6 +370,29 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->channelButton_);
     addItem(this->categoryLabel_);
     addItem(this->infoLabel_, 1);
+    // ▸ Watch: hover for your live follows, click one to play it here.
+    this->watchButton_ = makeButton(this->header_, "▸ Watch", {});
+    this->watchButton_->installEventFilter(this);
+    addItem(this->watchButton_);
+    this->pickerOpenTimer_ = new QTimer(this);
+    this->pickerOpenTimer_->setSingleShot(true);
+    this->pickerOpenTimer_->setInterval(250);
+    QObject::connect(this->pickerOpenTimer_, &QTimer::timeout, this, [this] {
+        if (this->watchButton_->underMouse())
+        {
+            this->openPicker(false);
+        }
+    });
+    QObject::connect(this->watchButton_, &QToolButton::clicked, this, [this] {
+        this->pickerOpenTimer_->stop();
+        if (this->picker_ != nullptr && this->picker_->isVisible() &&
+            this->picker_->isPinned())
+        {
+            this->picker_->hide();
+            return;
+        }
+        this->openPicker(true);
+    });
     // Data downloaded, left of the quality.
     this->dataLabel_ = new QLabel(this->header_);
     this->dataLabel_->setStyleSheet("color: #d8d8e0;");
@@ -783,6 +808,8 @@ WatchPane::~WatchPane()
     this->setRecording(false, !isAppAboutToQuit());
     allPanes().removeAll(this);
     this->resolver_->cancel();
+    // It belongs to the window (it's a top-level popup), not the pane.
+    delete this->picker_.data();
 }
 
 const QList<WatchPane *> &WatchPane::all()
@@ -934,6 +961,20 @@ void WatchPane::updateInfoElide()
 
 bool WatchPane::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == this->watchButton_)
+    {
+        if (event->type() == QEvent::Enter)
+        {
+            if (this->picker_ == nullptr || !this->picker_->isVisible())
+            {
+                this->pickerOpenTimer_->start();
+            }
+        }
+        else if (event->type() == QEvent::Leave)
+        {
+            this->pickerOpenTimer_->stop();
+        }
+    }
     if (watched == this->infoLabel_ && event->type() == QEvent::Resize)
     {
         this->updateInfoElide();
@@ -1501,6 +1542,30 @@ void WatchPane::pollPlaylistEdge()
             this->wallOffset_ = sorted.at(sorted.size() / 2);
             this->updateLatency();
         });
+}
+
+void WatchPane::openPicker(bool pinned)
+{
+    if (this->picker_ == nullptr)
+    {
+        this->picker_ = new StreamPicker(this->watchButton_);
+        QObject::connect(this->picker_, &StreamPicker::channelChosen, this,
+                         [this](const QString &login) {
+                             if (login == this->config_.channel)
+                             {
+                                 return;
+                             }
+                             // Same position, quality and volume; new
+                             // channel (and chat).
+                             auto config = this->config_;
+                             config.channel = login;
+                             this->setConfig(config);
+                             WatchDialog::rememberChannels({login});
+                             Q_EMIT this->configChanged();
+                         });
+    }
+    this->picker_->setCurrentChannel(this->config_.channel);
+    this->picker_->open(pinned);
 }
 
 void WatchPane::pollAds()

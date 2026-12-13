@@ -13,7 +13,7 @@ mute and volume for each pane, and click **Watch**. Chatterino starts with
 normal chat only; no stream opens until you click Watch.
 
 You can also start from the **Following** tab (below). Every click there
-opens a **new** Watch window, so several can be open at once. **▶ Watch…**,
+opens a **new** Watch window, so several can be open at once. **▦ Layouts**,
 Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
 Starting a stream (from the Watch dialog or the Following tab) minimises the
@@ -57,8 +57,8 @@ header strip, so the page doesn't look like a separate window.
   Queued cards show their position (1, 2, 3 …). **▶ Watch** opens the Watch
   dialog filled in from the queue, so you can set quality, mute and volume,
   then opens a new window and empties the queue.
-- **▦ Following** in a Watch window's title bar opens the same grid in its
-  own window.
+- In a Watch window, **▸ Watch** in each stream's purple bar lists the same
+  live follows (see below).
 
 **Favourites** (like Xtra5s): right-click a card → **★ Favourite**. Live
 favourites get their own **★ Favourites** section at the top, with a gold ★
@@ -84,12 +84,20 @@ colours. The rest of the settings are plain Chatterino.
 
 ## The bars
 
-- The Watch controls (▶ Watch…, layout name, Flip rows/side, Full screen) sit
-  in the window's title bar.
+- The Watch controls (▦ Layouts, layout name, Flip rows/side, Colours, Full
+  screen) sit in the window's title bar. **▦ Layouts** (Ctrl+N) opens the
+  Watch dialog to change the layout and streams.
 - Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
-  viewers, the **channel**, the category, ⇣ data downloaded,
+  viewers, the **channel**, the category, **▸ Watch**, ⇣ data downloaded,
   **Source ▾** (quality), then the playing quality and proxy, ⚑ and ⋯.
   Faint lines separate the items.
+- **▸ Watch**: hover it to see your live follows (favourites first, then
+  by viewers) with thumbnails, viewers, category and title. Click one to
+  play it in **this** position, keeping its quality and volume; the chat
+  switches too. The channel already playing is marked. Moving the mouse
+  away closes it; clicking ▸ Watch keeps it open until you click elsewhere
+  (or press Esc). The box at the bottom finds any channel (a twitch.tv link
+  works); Enter plays the first result.
 - ⇣ counts the video and audio each pane has downloaded since its Watch
   window opened (kept across channel changes and reloads); MB switches to
   GB above 1,000 MB. Hover it for the current speed and the stream's
