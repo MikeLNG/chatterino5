@@ -13,6 +13,10 @@
 class QTableWidget;
 
 namespace chatterino::watch {
+struct StreamSource;
+}  // namespace chatterino::watch
+
+namespace chatterino::watch {
 
 /// A proxy list as a table: on/off, the proxy, and its live status, with
 /// add / remove / reorder. Saved to the same one-per-line setting as before
@@ -22,7 +26,8 @@ class ProxyTable : public QWidget
     Q_OBJECT
 
 public:
-    enum class Kind { Playlist, Http };
+    /// VideoSwap: the backup players used during ads ("android autoplay").
+    enum class Kind { Playlist, Http, VideoSwap };
 
     ProxyTable(Kind kind, QStringSetting &setting, QWidget *parent = nullptr);
 
@@ -46,6 +51,7 @@ private:
     int addRow(bool enabled, const QString &text);
     void moveSelected(int delta);
     QString labelOf(const QString &text) const;
+    StreamSource sourceOf(const QString &text) const;
     void renderStatus(int row);
     void renderAll();
 

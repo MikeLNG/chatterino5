@@ -316,6 +316,26 @@ Streams load from each source in order, moving on when one fails, like Xtra:
    `media` makes mpv use the proxy for the stream itself.
 3. **Directly from Twitch** (fallback, on by default).
 
+### Ads that get through
+
+The proxies stop most ads, but Twitch can still put ads into a stream
+partway through. Like Xtra, each pane reads the stream's playlist every 2 s
+for Twitch's ad markers (segments titled Amazon / Adform / DCM, or a
+stitched-ad date range). Settings → Chatterino5 → **Ads**:
+
+- **Video swap** (on): while an ad plays, the pane plays a backup copy of the
+  stream, asked for as another Twitch player, straight from Twitch. The bar
+  shows `Ad · playing backup android/autoplay`. It goes back a few seconds
+  after the ad ends (once it has played out at your delay), or after 3
+  minutes at most. Backup players are tried top to bottom (Xtra's list:
+  `android autoplay` on, `web embed` and `web popout` off); one that has ads
+  too is skipped. Unlike Xtra, this also works while a playlist proxy is on.
+- **Hide the video and mute during ads** (on): if no backup is ad-free (or
+  video swap is off), the video is covered with "Ad break" (with a countdown
+  when Twitch says how long) and muted until it's over.
+
+Channels you're subbed to (with the ad-free login) aren't checked.
+
 ### Ad-free subs
 
 Click **Log in for ad-free subs…** in the Watch settings. A code appears and

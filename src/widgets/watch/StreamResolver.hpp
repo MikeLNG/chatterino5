@@ -52,6 +52,11 @@ struct StreamSource {
     bool proxyToken = false;
     bool proxyMaster = false;
     bool proxyMedia = true;
+
+    // Direct / DirectSub / HttpProxy: which Twitch player the stream is
+    // asked for as (Xtra's "video swap" uses other ones during ads).
+    QString platform = QStringLiteral("web");
+    QString playerType = QStringLiteral("site");
 };
 
 struct ResolvedStream {
@@ -65,6 +70,19 @@ struct ResolvedStream {
 /// line without a leading '#').
 StreamSource customProxySource(QString line);
 StreamSource httpProxySource(QString line);
+/// One line of the ad backup-player list ("android autoplay": platform,
+/// then player type), as a direct source.
+StreamSource videoSwapSource(QString line);
+
+/// What a media playlist says about ads, read like Xtra does: the newest
+/// segment is an ad if its title is Amazon / Adform / DCM, or it falls
+/// inside one of Twitch's stitched-ad date ranges.
+struct AdCheck {
+    bool ad = false;
+    /// Seconds until the ad break ends, if the playlist says (else -1).
+    double secondsLeft = -1;
+};
+AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist);
 
 /// Builds the ordered source list from the Watch settings. Subscribed
 /// channels start with a logged-in direct source when there is a login.
@@ -124,6 +142,9 @@ private:
 
     QNetworkAccessManager *nam_;
     int generation_ = 0;
+    /// The Twitch player the current request asks as (see StreamSource).
+    QString platform_ = QStringLiteral("web");
+    QString playerType_ = QStringLiteral("site");
 };
 
 }  // namespace chatterino::watch

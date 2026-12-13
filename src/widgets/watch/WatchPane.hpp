@@ -168,6 +168,23 @@ private:
     /// Reads the playlist's timestamps to estimate the stream delay.
     void pollPlaylistEdge();
     void jumpToLive();
+
+    // Ads that get past the proxies, handled like Xtra: video swap (play a
+    // backup copy asked for as another Twitch player until the ad ends),
+    // else hide the video and mute.
+    enum class AdMode { None, Swap, Hidden };
+    /// Every 2 s: reads the playing playlist (and the backup's) for ads.
+    void pollAds();
+    void handleAdStart(double secondsLeft);
+    /// Tries backup player swapIndex_ onwards.
+    void trySwap();
+    void startSwap(const QString &url, const QString &label);
+    void hideForAd(double secondsLeft);
+    /// Video swap / hide is off, or nothing was ad-free.
+    void giveUpOnAd(double secondsLeft);
+    /// The ad is over: back to the normal stream.
+    void endAdHandling();
+    void resetAdState();
     /// Shows the separators that sit between two visible items.
     void updateSeparators();
 
@@ -240,6 +257,27 @@ private:
     QElapsedTimer countingSince_;
     QTimer *edgeTimer_{};
     QNetworkAccessManager *nam_{};
+
+    QTimer *adTimer_{};
+    /// Fetches the playing playlist the way mpv does (same proxy).
+    QNetworkAccessManager *adNam_{};
+    /// Fetches backup playlists (always direct from Twitch).
+    QNetworkAccessManager *swapNam_{};
+    StreamResolver *swapResolver_{};
+    /// Video swap lasts 3 minutes at most per ad break (like Xtra).
+    QTimer *swapLimit_{};
+    AdMode adMode_ = AdMode::None;
+    /// The normal stream's playlist has an ad right now.
+    bool adInMain_ = false;
+    bool adPollInFlight_ = false;
+    /// Nothing more to try for this ad break.
+    bool adGaveUp_ = false;
+    QList<StreamSource> swapSources_;
+    int swapIndex_ = 0;
+    QString swapUrl_;
+    QString swapLabel_;
+    /// Bumped to drop backup lookups and "ad over" timers in flight.
+    int swapGeneration_ = 0;
     QString variantUrl_;
     /// Maps the stream's timeline to real time: the wall clock (ms since
     /// epoch) at stream time 0, from Twitch's segment timestamps. The median

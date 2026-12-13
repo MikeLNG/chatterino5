@@ -7,6 +7,7 @@
 #include "singletons/Settings.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -37,11 +38,12 @@ QString hostOf(const QString &url)
     return u.host().isEmpty() ? url : u.host();
 }
 
-QByteArray tokenRequestBody(const QString &channel, bool persisted)
+QByteArray tokenRequestBody(const QString &channel, bool persisted,
+                            const QString &platform, const QString &playerType)
 {
     QJsonObject variables{
-        {"isLive", true}, {"login", channel},     {"isVod", false},
-        {"vodID", ""},    {"playerType", "site"}, {"platform", "web"},
+        {"isLive", true}, {"login", channel},         {"isVod", false},
+        {"vodID", ""},    {"playerType", playerType}, {"platform", platform},
     };
 
     QJsonObject root;
@@ -63,8 +65,8 @@ QByteArray tokenRequestBody(const QString &channel, bool persisted)
             "$playerType }) { signature value } }");
         root["variables"] = QJsonObject{
             {"login", channel},
-            {"platform", "web"},
-            {"playerType", "site"},
+            {"platform", platform},
+            {"playerType", playerType},
         };
     }
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
@@ -134,6 +136,126 @@ StreamSource httpProxySource(QString line)
     }
     src.label = QUrl(src.proxyUrl).host();
     return src;
+}
+
+StreamSource videoSwapSource(QString line)
+{
+    auto parts =
+        line.trimmed().replace('/', ' ').split(' ', Qt::SkipEmptyParts);
+    StreamSource src;
+    src.kind = StreamSource::Kind::Direct;
+    src.platform = parts.value(0, QStringLiteral("web"));
+    src.playerType = parts.value(1, QStringLiteral("site"));
+    src.label =
+        QStringLiteral("backup %1/%2").arg(src.platform, src.playerType);
+    return src;
+}
+
+AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
+{
+    struct Range {
+        QDateTime start;
+        QDateTime end;
+    };
+    QList<Range> adRanges;
+    QDateTime pendingTime;
+    QString pendingTitle;
+    QDateTime lastTime;
+    QString lastTitle;
+    bool haveSegment = false;
+
+    const auto lines = QString::fromUtf8(mediaPlaylist).split('\n');
+    for (auto line : lines)
+    {
+        line = line.trimmed();
+        if (line.startsWith("#EXT-X-DATERANGE:"))
+        {
+            const auto attrs = parseAttributes(line);
+            auto attr = [&](const QString &key) {
+                auto v = attrs.value(key);
+                if (v.startsWith('"') && v.endsWith('"') && v.size() >= 2)
+                {
+                    v = v.mid(1, v.size() - 2);
+                }
+                return v;
+            };
+            bool isAd = attr("ID").startsWith("stitched-ad-") ||
+                        attr("CLASS") == "twitch-stitched-ad";
+            for (auto it = attrs.begin(); !isAd && it != attrs.end(); ++it)
+            {
+                isAd = it.key().startsWith("X-TV-TWITCH-AD-");
+            }
+            if (!isAd)
+            {
+                continue;
+            }
+            Range r;
+            r.start =
+                QDateTime::fromString(attr("START-DATE"), Qt::ISODateWithMs);
+            if (!r.start.isValid())
+            {
+                continue;
+            }
+            r.end = QDateTime::fromString(attr("END-DATE"), Qt::ISODateWithMs);
+            if (!r.end.isValid())
+            {
+                bool ok = false;
+                double secs = attr("DURATION").toDouble(&ok);
+                if (!ok)
+                {
+                    secs = attr("PLANNED-DURATION").toDouble(&ok);
+                }
+                if (!ok)
+                {
+                    continue;
+                }
+                r.end = r.start.addMSecs(qint64(secs * 1000));
+            }
+            adRanges.append(r);
+        }
+        else if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
+        {
+            pendingTime =
+                QDateTime::fromString(line.mid(25), Qt::ISODateWithMs);
+        }
+        else if (line.startsWith("#EXTINF:"))
+        {
+            pendingTitle = line.mid(8).section(',', 1);
+        }
+        else if (!line.isEmpty() && !line.startsWith('#'))
+        {
+            lastTime = pendingTime;
+            lastTitle = pendingTitle;
+            haveSegment = true;
+            pendingTime = {};
+            pendingTitle.clear();
+        }
+    }
+
+    AdCheck out;
+    if (!haveSegment)
+    {
+        return out;
+    }
+    const auto title = lastTitle.section('|', 0, 0).trimmed();
+    if (title == "Amazon" || title == "Adform" || title == "DCM")
+    {
+        out.ad = true;
+    }
+    if (lastTime.isValid())
+    {
+        for (const auto &r : adRanges)
+        {
+            if (lastTime >= r.start && lastTime < r.end)
+            {
+                out.ad = true;
+                out.secondsLeft =
+                    std::max(0.0, double(lastTime.msecsTo(r.end)) / 1000.0);
+                break;
+            }
+        }
+    }
+    return out;
 }
 
 QList<StreamSource> buildStreamSources(const QString &channel)
@@ -411,6 +533,8 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
                              Callback callback)
 {
     const int generation = ++this->generation_;
+    this->platform_ = source.platform;
+    this->playerType_ = source.playerType;
     auto *s = getSettings();
     const int proxyTimeout = std::max(500, s->watchProxyTimeoutMs.getValue());
     const auto codecs = s->watchSupportedCodecs.getValue();
@@ -439,7 +563,7 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
     this->fetchToken(
         channel, tokenProxy, true, generation, oauth, true,
         [self, channel, codecs, masterProxy, mediaProxy, timeout, generation,
-         label = source.label,
+         label = source.label, platform = source.platform,
          callback](QString sig, QString token, QString error) {
             if (self == nullptr || generation != self->generation_)
             {
@@ -464,7 +588,7 @@ void StreamResolver::resolve(const QString &channel, const StreamSource &source,
                 {"include_unavailable", "true"},
                 {"p",
                  QString::number(QRandomGenerator::global()->bounded(9999999))},
-                {"platform", "web"},
+                {"platform", platform},
                 {"player_backend", "mediaplayer"},
                 {"sig", sig},
                 {"token", token},
@@ -499,7 +623,10 @@ void StreamResolver::fetchToken(
 
     QPointer self(this);
     this->request(
-        QUrl(GQL_URL), tokenRequestBody(channel, persisted), proxyUrl, timeout,
+        QUrl(GQL_URL),
+        tokenRequestBody(channel, persisted, this->platform_,
+                         this->playerType_),
+        proxyUrl, timeout,
         [self, channel, proxyUrl, persisted, generation, oauth, mayRefresh, cb](
             int status, const QByteArray &body, const QString &netError) {
             if (self == nullptr || generation != self->generation_)

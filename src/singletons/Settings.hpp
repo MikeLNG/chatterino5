@@ -651,6 +651,18 @@ public:
     QStringSetting watchStreamProxies = {"/watch/streamProxies", ""};
     BoolSetting watchUseStreamProxies = {"/watch/useStreamProxies", false};
     BoolSetting watchFallbackDirect = {"/watch/fallbackDirect", true};
+    /// Ads that get through (Xtra's "video swap"): play a backup copy of the
+    /// stream, asked for as another Twitch player, until the ad ends.
+    BoolSetting watchVideoSwap = {"/watch/videoSwap", true};
+    /// One backup player per line, "platform playerType"; '#' = off.
+    QStringSetting watchVideoSwapPlayers = {
+        "/watch/videoSwapPlayers",
+        "android autoplay\n"
+        "#web embed\n"
+        "#web popout",
+    };
+    /// Ads that get through anyway: hide the video and mute until they end.
+    BoolSetting watchHideAds = {"/watch/hideAds", true};
     IntSetting watchProxyTimeoutMs = {"/watch/proxyTimeoutMs", 3000};
     QStringSetting watchSupportedCodecs = {"/watch/supportedCodecs",
                                            "h265,h264"};

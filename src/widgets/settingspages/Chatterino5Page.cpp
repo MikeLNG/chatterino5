@@ -148,6 +148,7 @@ void Chatterino5Page::checkProxies()
             "or log in so your live follows can be used.");
         this->playlistProxies_->refreshInUse();
         this->httpProxies_->refreshInUse();
+        this->swapPlayers_->refreshInUse();
         return;
     }
     this->waitingForFollows_ = false;
@@ -158,6 +159,7 @@ void Chatterino5Page::checkProxies()
             .arg(channel, why));
     this->playlistProxies_->check(channel);
     this->httpProxies_->check(channel);
+    this->swapPlayers_->check(channel);
 }
 
 bool Chatterino5Page::filterElements(const QString &query)
@@ -362,6 +364,35 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
         SettingWidget::checkbox(
             "Fall back to loading directly from Twitch if every proxy fails",
             s.watchFallbackDirect)
+            ->addTo(layout);
+    }
+
+    // Ads that get past the proxies (Xtra's video swap and hide-during-ads)
+    {
+        layout.addTitle("Ads");
+        layout.addDescription(
+            "The proxies stop most ads, but Twitch can still put ads into a "
+            "stream partway through. Each pane checks the stream for "
+            "Twitch's ad markers every 2 seconds.");
+        SettingWidget::checkbox("Video swap: play a backup copy during ads",
+                                s.watchVideoSwap)
+            ->setTooltip("While an ad plays, the pane plays the same stream "
+                         "asked for as another Twitch player (often ad-free, "
+                         "sometimes lower quality), then goes back when the "
+                         "ad is over. Like Xtra's video swap; at most 3 "
+                         "minutes at a time.")
+            ->addTo(layout);
+        layout.addDescription(
+            "Backup players, tried top to bottom: the platform, then the "
+            "player type. If one has ads too, the next is tried.");
+        this->swapPlayers_ = new watch::ProxyTable(
+            watch::ProxyTable::Kind::VideoSwap, s.watchVideoSwapPlayers);
+        layout.addWidget(this->swapPlayers_);
+        SettingWidget::checkbox("Hide the video and mute during ads",
+                                s.watchHideAds)
+            ->setTooltip("When there's no ad-free backup (or video swap is "
+                         "off), cover the video with \"Ad break\" and mute "
+                         "it until the ad is over.")
             ->addTo(layout);
     }
 

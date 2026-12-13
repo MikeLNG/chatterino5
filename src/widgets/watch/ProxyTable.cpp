@@ -39,7 +39,9 @@ ProxyTable::ProxyTable(Kind kind, QStringSetting &setting, QWidget *parent)
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
 
-    this->table_->setHorizontalHeaderLabels({"On", "Proxy", "Status"});
+    this->table_->setHorizontalHeaderLabels(
+        {"On", kind == Kind::VideoSwap ? "Player (platform, type)" : "Proxy",
+         "Status"});
     this->table_->verticalHeader()->setVisible(false);
     this->table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     this->table_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -50,7 +52,7 @@ ProxyTable::ProxyTable(Kind kind, QStringSetting &setting, QWidget *parent)
     header->setSectionResizeMode(ColProxy, QHeaderView::Stretch);
     header->setSectionResizeMode(ColStatus, QHeaderView::Interactive);
     header->resizeSection(ColStatus, 230);
-    this->table_->setMinimumHeight(200);
+    this->table_->setMinimumHeight(kind == Kind::VideoSwap ? 130 : 200);
     root->addWidget(this->table_);
 
     auto *buttons = new QHBoxLayout;
@@ -58,11 +60,13 @@ ProxyTable::ProxyTable(Kind kind, QStringSetting &setting, QWidget *parent)
     auto *remove = new QPushButton("Remove");
     auto *up = new QPushButton("↑ Up");
     auto *down = new QPushButton("↓ Down");
-    add->setToolTip(kind == Kind::Playlist
-                        ? "e.g. eu.luminous.dev/live/$channel (add "
-                          "\" noparams\" at the end to send no playlist "
-                          "parameters)"
-                        : "e.g. http://user:pass@host:port token,master,media");
+    add->setToolTip(
+        kind == Kind::Playlist
+            ? "e.g. eu.luminous.dev/live/$channel (add \" noparams\" at the "
+              "end to send no playlist parameters)"
+        : kind == Kind::Http
+            ? "e.g. http://user:pass@host:port token,master,media"
+            : "e.g. android autoplay, web embed, web popout");
     buttons->addWidget(add);
     buttons->addWidget(remove);
     buttons->addStretch(1);
@@ -189,8 +193,21 @@ void ProxyTable::moveSelected(int delta)
 
 QString ProxyTable::labelOf(const QString &text) const
 {
-    return this->kind_ == Kind::Playlist ? customProxySource(text).label
-                                         : httpProxySource(text).label;
+    return this->sourceOf(text).label;
+}
+
+StreamSource ProxyTable::sourceOf(const QString &text) const
+{
+    switch (this->kind_)
+    {
+        case Kind::Playlist:
+            return customProxySource(text);
+        case Kind::Http:
+            return httpProxySource(text);
+        case Kind::VideoSwap:
+        default:
+            return videoSwapSource(text);
+    }
 }
 
 void ProxyTable::refreshInUse()
@@ -226,8 +243,7 @@ void ProxyTable::check(const QString &channel)
         }
         this->results_[text] = {Status::State::Checking, 0, {}};
 
-        auto source = this->kind_ == Kind::Playlist ? customProxySource(text)
-                                                    : httpProxySource(text);
+        auto source = this->sourceOf(text);
         auto *resolver = new StreamResolver(this);
         auto timer = std::make_shared<QElapsedTimer>();
         timer->start();

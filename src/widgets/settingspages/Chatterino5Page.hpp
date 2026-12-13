@@ -44,6 +44,7 @@ private:
     QWidget *proxiesTitle_{};
     watch::ProxyTable *playlistProxies_{};
     watch::ProxyTable *httpProxies_{};
+    watch::ProxyTable *swapPlayers_{};
     QLabel *checkLabel_{};
     QTimer *checkTimer_{};
     bool waitingForFollows_ = false;
