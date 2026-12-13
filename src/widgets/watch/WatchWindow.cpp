@@ -19,9 +19,11 @@
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScreen>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
@@ -326,9 +328,22 @@ WatchWindow::WatchWindow()
     this->flipRows_ = session["flipRows"].toBool(false);
     this->chatLeft_ = session["chatLeft"].toBool(false);
 
-    auto geometry = QByteArray::fromBase64(
-        getSettings()->watchWindowGeometry.getValue().toLatin1());
-    if (geometry.isEmpty() || !this->restoreGeometry(geometry))
+    // The last Watch window's place (layouts with their own remembered
+    // place move there once a stream is applied).
+    const auto saved = getSettings()->watchWindowGeometry.getValue();
+    bool placed = false;
+    if (saved.startsWith('{'))
+    {
+        placed = this->restoreBounds(
+            QJsonDocument::fromJson(saved.toUtf8()).object());
+    }
+    else if (!saved.isEmpty())
+    {
+        // Older format.
+        placed =
+            this->restoreGeometry(QByteArray::fromBase64(saved.toLatin1()));
+    }
+    if (!placed)
     {
         this->resize(1280, 1440);
     }
@@ -609,14 +624,13 @@ QJsonObject WatchWindow::captureLayoutState() const
     // Full screen isn't kept: the layout keeps the window it had before.
     if (!this->isFullScreen())
     {
-        state["geometry"] =
-            QString::fromLatin1(this->saveGeometry().toBase64());
+        state["bounds"] = this->boundsState();
     }
     else
     {
-        state["geometry"] = loadWatchSession()["layoutStates"]
-                                .toObject()[QString::number(int(this->layout_))]
-                                .toObject()["geometry"];
+        state["bounds"] = loadWatchSession()["layoutStates"]
+                              .toObject()[QString::number(int(this->layout_))]
+                              .toObject()["bounds"];
     }
     state["flipRows"] = this->flipRows_;
     state["chatLeft"] = this->chatLeft_;
@@ -654,6 +668,73 @@ QJsonObject WatchWindow::captureLayoutState() const
     return state;
 }
 
+QJsonObject WatchWindow::boundsState() const
+{
+    QRect r = this->getBounds();
+    if (!r.isValid())
+    {
+        r = this->isMaximized() ? this->normalGeometry() : this->geometry();
+    }
+    return {
+        {"x", r.x()},
+        {"y", r.y()},
+        {"w", r.width()},
+        {"h", r.height()},
+        {"maximized", this->isMaximized()},
+    };
+}
+
+bool WatchWindow::restoreBounds(const QJsonObject &bounds)
+{
+    QRect r(bounds["x"].toInt(), bounds["y"].toInt(), bounds["w"].toInt(),
+            bounds["h"].toInt());
+    if (r.width() < 200 || r.height() < 150)
+    {
+        return false;
+    }
+
+    // A monitor that's gone: bring it back to the main screen.
+    bool onScreen = false;
+    for (auto *screen : QGuiApplication::screens())
+    {
+        if (screen->availableGeometry().intersects(
+                r.adjusted(40, 0, -40, -r.height() + 40)))
+        {
+            onScreen = true;
+            break;
+        }
+    }
+    if (!onScreen)
+    {
+        if (auto *primary = QGuiApplication::primaryScreen())
+        {
+            r.moveCenter(primary->availableGeometry().center());
+        }
+    }
+
+    const bool maximized = bounds["maximized"].toBool(false);
+    if (!this->isVisible())
+    {
+        this->setInitialBounds(r, widgets::BoundsChecking::Off);
+        return true;
+    }
+    if (maximized)
+    {
+        if (!this->isMaximized())
+        {
+            this->setGeometry(r);
+            this->showMaximized();
+        }
+        return true;
+    }
+    if (this->isMaximized())
+    {
+        this->showNormal();
+    }
+    this->setGeometry(r);
+    return true;
+}
+
 void WatchWindow::saveLayoutState()
 {
     if (!this->layoutApplied_)
@@ -669,11 +750,22 @@ void WatchWindow::saveLayoutState()
 
 void WatchWindow::restoreLayoutState(const QJsonObject &state)
 {
-    const auto geometry =
-        QByteArray::fromBase64(state["geometry"].toString().toLatin1());
-    if (!geometry.isEmpty() && !this->isFullScreen())
+    if (!this->isFullScreen())
     {
-        this->restoreGeometry(geometry);
+        if (state.contains("bounds"))
+        {
+            this->restoreBounds(state["bounds"].toObject());
+        }
+        else
+        {
+            // Older format (saved before "bounds").
+            const auto geometry =
+                QByteArray::fromBase64(state["geometry"].toString().toLatin1());
+            if (!geometry.isEmpty())
+            {
+                this->restoreGeometry(geometry);
+            }
+        }
     }
 
     // The dividers go back once the new layout and window size have
@@ -1167,8 +1259,11 @@ void WatchWindow::closeEvent(QCloseEvent *event)
 {
     this->saveSession();
     this->saveLayoutState();
-    getSettings()->watchWindowGeometry.setValue(
-        QString::fromLatin1(this->saveGeometry().toBase64()));
+    if (!this->isFullScreen())
+    {
+        getSettings()->watchWindowGeometry.setValue(QString::fromUtf8(
+            QJsonDocument(this->boundsState()).toJson(QJsonDocument::Compact)));
+    }
     for (auto *p : this->panes_)
     {
         p->stopPlayback();

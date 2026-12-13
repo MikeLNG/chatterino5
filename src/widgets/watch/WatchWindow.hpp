@@ -78,6 +78,12 @@ private:
     /// Each layout remembers the window (size, position, maximised) and
     /// every divider from when it was last used.
     QJsonObject captureLayoutState() const;
+    /// The window's normal position and size, and whether it's maximised.
+    /// (Not Qt's saveGeometry: with the custom title bar, restoreGeometry
+    /// pushes the window down by a native title bar's height.)
+    QJsonObject boundsState() const;
+    /// False if bounds holds nothing usable.
+    bool restoreBounds(const QJsonObject &bounds);
     void saveLayoutState();
     void restoreLayoutState(const QJsonObject &state);
     void installShortcuts();
