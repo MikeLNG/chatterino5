@@ -890,7 +890,13 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
         switch (windowData.state_)
         {
             case WindowDescriptor::State::Minimized: {
-                window.setWindowState(Qt::WindowMinimized);
+                // Chatterino5: the main window is minimised whenever a
+                // stream starts, so it was often saved that way. Starting
+                // Chatterino always shows it.
+                if (type != WindowType::Main)
+                {
+                    window.setWindowState(Qt::WindowMinimized);
+                }
             }
             break;
 

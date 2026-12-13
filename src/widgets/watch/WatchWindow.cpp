@@ -30,6 +30,10 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#ifdef USEWINSDK
+#    include <Windows.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -675,17 +679,88 @@ QJsonObject WatchWindow::boundsState() const
     {
         r = this->isMaximized() ? this->normalGeometry() : this->geometry();
     }
-    return {
+    QJsonObject out{
         {"x", r.x()},
         {"y", r.y()},
         {"w", r.width()},
         {"h", r.height()},
         {"maximized", this->isMaximized()},
     };
+#ifdef USEWINSDK
+    // Windows' own rectangle (physical pixels). Qt's geometry goes through
+    // its guess of the frame size, which is wrong for the custom title bar
+    // until the window has been shown, so a restored window landed a title
+    // bar's height too low.
+    const_cast<WatchWindow *>(this)->trackNativeBounds();
+    if (this->lastNativeBounds_.isValid())
+    {
+        const auto &n = this->lastNativeBounds_;
+        out["native"] = QJsonObject{
+            {"x", n.x()},
+            {"y", n.y()},
+            {"w", n.width()},
+            {"h", n.height()},
+        };
+    }
+#endif
+    return out;
 }
 
 bool WatchWindow::restoreBounds(const QJsonObject &bounds)
 {
+    const bool wantMaximized = bounds["maximized"].toBool(false);
+#ifdef USEWINSDK
+    if (bounds.contains("native"))
+    {
+        const auto n = bounds["native"].toObject();
+        RECT target{n["x"].toInt(), n["y"].toInt(),
+                    n["x"].toInt() + n["w"].toInt(),
+                    n["y"].toInt() + n["h"].toInt()};
+        // Only if it's still on a monitor.
+        if (n["w"].toInt() >= 200 && n["h"].toInt() >= 150 &&
+            ::MonitorFromRect(&target, MONITOR_DEFAULTTONULL) != nullptr)
+        {
+            if (!this->isVisible())
+            {
+                this->pendingBounds_ = bounds;
+                return true;
+            }
+            auto hwnd = reinterpret_cast<HWND>(this->winId());
+            if (this->isMaximized() && !wantMaximized)
+            {
+                this->showNormal();
+            }
+            auto place = [hwnd, target] {
+                RECT now;
+                if (::GetWindowRect(hwnd, &now) && ::EqualRect(&now, &target))
+                {
+                    return;
+                }
+                ::SetWindowPos(hwnd, nullptr, target.left, target.top,
+                               target.right - target.left,
+                               target.bottom - target.top,
+                               SWP_NOZORDER | SWP_NOACTIVATE);
+            };
+            if (!this->isMaximized())
+            {
+                place();
+                // Once more after Qt has finished showing it.
+                QTimer::singleShot(0, this, [this, place] {
+                    if (!this->isMaximized() && !this->isFullScreen())
+                    {
+                        place();
+                    }
+                });
+            }
+            if (wantMaximized && !this->isMaximized())
+            {
+                this->showMaximized();
+            }
+            return true;
+        }
+    }
+#endif
+
     QRect r(bounds["x"].toInt(), bounds["y"].toInt(), bounds["w"].toInt(),
             bounds["h"].toInt());
     if (r.width() < 200 || r.height() < 150)
@@ -712,7 +787,7 @@ bool WatchWindow::restoreBounds(const QJsonObject &bounds)
         }
     }
 
-    const bool maximized = bounds["maximized"].toBool(false);
+    const bool maximized = wantMaximized;
     if (!this->isVisible())
     {
         this->setInitialBounds(r, widgets::BoundsChecking::Off);
@@ -1246,9 +1321,45 @@ void WatchWindow::installShortcuts()
     });
 }
 
+void WatchWindow::moveEvent(QMoveEvent *event)
+{
+    BaseWindow::moveEvent(event);
+    this->trackNativeBounds();
+}
+
+void WatchWindow::showEvent(QShowEvent *event)
+{
+    BaseWindow::showEvent(event);
+    if (!this->pendingBounds_.isEmpty())
+    {
+        const auto bounds = this->pendingBounds_;
+        this->pendingBounds_ = {};
+        this->restoreBounds(bounds);
+    }
+}
+
+void WatchWindow::trackNativeBounds()
+{
+#ifdef USEWINSDK
+    if (!this->testAttribute(Qt::WA_WState_Created) || !this->isVisible())
+    {
+        return;
+    }
+    auto hwnd = reinterpret_cast<HWND>(this->winId());
+    RECT r;
+    if (!::IsZoomed(hwnd) && !::IsIconic(hwnd) && !this->isFullScreen() &&
+        ::GetWindowRect(hwnd, &r))
+    {
+        this->lastNativeBounds_ =
+            QRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
+    }
+#endif
+}
+
 void WatchWindow::resizeEvent(QResizeEvent *event)
 {
     BaseWindow::resizeEvent(event);
+    this->trackNativeBounds();
     QTimer::singleShot(0, this, [this] {
         this->fitAll(true);
     });

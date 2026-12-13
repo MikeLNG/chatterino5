@@ -53,6 +53,8 @@ protected:
     void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void moveEvent(QMoveEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     WatchPane *pane(int index);
@@ -84,6 +86,12 @@ private:
     QJsonObject boundsState() const;
     /// False if bounds holds nothing usable.
     bool restoreBounds(const QJsonObject &bounds);
+    /// Bounds to apply once the window is shown.
+    QJsonObject pendingBounds_;
+    /// Windows: the window's last normal (not maximised) rectangle in
+    /// physical pixels, from Windows itself.
+    QRect lastNativeBounds_;
+    void trackNativeBounds();
     void saveLayoutState();
     void restoreLayoutState(const QJsonObject &state);
     void installShortcuts();
