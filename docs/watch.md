@@ -13,8 +13,8 @@ mute and volume for each pane, and click **Watch**. Chatterino starts with
 normal chat only; no stream opens until you click Watch.
 
 You can also start from the **Following** tab (below). Every click there
-opens a **new** Watch window, so several can be open at once. **▦ Layouts**,
-Ctrl+N and **Add to Watch…** act on the Watch window you used last.
+opens a **new** Watch window, so several can be open at once. The **▦
+layout** button, Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
 Starting a stream (from the Watch dialog or the Following tab) minimises the
 main Chatterino window, so it doesn't sit half-visible behind the video. Closing
@@ -86,9 +86,10 @@ colours. The rest of the settings are plain Chatterino.
 
 ## The bars
 
-- The Watch controls (▦ Layouts, layout name, Flip rows/side, Colours, Full
-  screen) sit in the window's title bar. **▦ Layouts** (Ctrl+N) opens the
-  Watch dialog to change the layout and streams.
+- The Watch controls (▦ layout, Flip rows/side, Colours, Full screen) sit
+  in the window's title bar. **▦ layout** shows the current layout (e.g.
+  "▦ 1 stream · chat beside"); click it (or Ctrl+N) to open the Watch
+  dialog and change the layout and streams.
 - Each stream's purple bar shows, left to right: ⏱ delay, 🔴 uptime,
   viewers, the **channel**, the category, **▸ Watch**, ⇣ data downloaded,
   **Source ▾** (quality), then the playing quality and proxy, ⚑ and ⋯.

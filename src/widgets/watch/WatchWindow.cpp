@@ -262,21 +262,18 @@ WatchWindow::WatchWindow()
             addLabel("⇅ Flip rows", "Swap top and bottom (Ctrl+F)", [this] {
                 this->flipRows();
             });
-        auto *layoutLabel =
-            addLabel({}, "Change layout or streams (Ctrl+N)", [this] {
-                WatchWindow::openDialog(this);
-            });
+        // The current layout; click to change it or the streams.
+        auto *layoutLabel = addLabel({},
+                                     "Change layout or streams (Ctrl+N)\n"
+                                     "Hover ▸ Watch in a stream's bar to "
+                                     "switch just that stream.\n" +
+                                         hintText,
+                                     [this] {
+                                         WatchWindow::openDialog(this);
+                                     });
         this->setLayoutText_ = [layoutLabel](const QString &text) {
-            layoutLabel->setText(text);
+            layoutLabel->setText("▦ " + text);
         };
-        addLabel("▦ Layouts",
-                 "Layout and streams (Ctrl+N)\n"
-                 "Hover ▸ Watch in a stream's bar to switch just that "
-                 "stream.\n" +
-                     hintText,
-                 [this] {
-                     WatchWindow::openDialog(this);
-                 });
         auto *dataLabel =
             addLabel({},
                      "Downloaded by all streams since this window opened "
@@ -294,8 +291,7 @@ WatchWindow::WatchWindow()
         auto *tl = new QHBoxLayout(toolbar);
         tl->setContentsMargins(6, 2, 6, 2);
         auto *watchButton =
-            toolButton("▦ Layouts", "Layout and streams (Ctrl+N)");
-        auto *layoutLabel = new QLabel;
+            toolButton("▦ Layouts", "Change layout or streams (Ctrl+N)");
         auto *flipRows =
             toolButton("⇅ Flip rows", "Swap top and bottom (Ctrl+F)");
         auto *flipSide = toolButton(
@@ -317,8 +313,6 @@ WatchWindow::WatchWindow()
         tl->addSpacing(12);
         tl->addWidget(watchButton);
         tl->addSpacing(12);
-        tl->addWidget(layoutLabel);
-        tl->addSpacing(12);
         tl->addWidget(flipRows);
         tl->addWidget(flipSide);
         tl->addStretch(1);
@@ -330,8 +324,8 @@ WatchWindow::WatchWindow()
 
         this->flipRowsControl_ = flipRows;
         this->flipSideControl_ = flipSide;
-        this->setLayoutText_ = [layoutLabel](const QString &text) {
-            layoutLabel->setText(text);
+        this->setLayoutText_ = [watchButton](const QString &text) {
+            watchButton->setText("▦ " + text);
         };
 
         QObject::connect(watchButton, &QToolButton::clicked, this, [this] {
