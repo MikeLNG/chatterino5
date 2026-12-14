@@ -364,6 +364,10 @@ first time it notices. Channels you aren't subbed to keep using the proxies.
 The login is only ever sent to Twitch, never to a proxy. Log out from the same
 place.
 
+If you're subbed to a channel but haven't logged in, its purple bar shows a
+yellow **Sub · log in for no ads**; click it to log in. Once you have, every
+pane on a subbed channel switches to the ad-free stream by itself.
+
 ## libmpv
 
 The player is libmpv, loaded at runtime. Windows builds from CI ship

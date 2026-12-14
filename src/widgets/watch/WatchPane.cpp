@@ -400,6 +400,22 @@ WatchPane::WatchPane(int index, QWidget *parent)
     addItem(this->dataLabel_);
     addItem(this->qualityButton_);
     addItem(this->statusLabel_);
+    this->subLoginButton_ = makeButton(
+        this->header_, "Sub · log in for no ads",
+        "You're subbed to this channel, but the ad-free login isn't set up, "
+        "so the stream comes through the proxies (with ads).\n"
+        "Click to log in (Settings → Chatterino5 has it too).");
+    this->subLoginButton_->setStyleSheet("QToolButton { color: #ffcf5c; }");
+    this->subLoginButton_->hide();
+    this->hadWatchLogin_ = hasWatchLogin();
+    QObject::connect(this->subLoginButton_, &QToolButton::clicked, this,
+                     [this] {
+                         WatchLoginDialog dialog(this->window());
+                         dialog.exec();
+                         // Every pane notices the login within a second.
+                         this->updateSubLoginHint();
+                     });
+    addItem(this->subLoginButton_);
     this->recLabel_ = new QLabel(this->header_);
     this->recLabel_->setStyleSheet("color: #ff4d4d; font-weight: bold;");
     this->recLabel_->setToolTip("Recording diagnostics (⋯ to stop)");
@@ -567,6 +583,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     this->dataTimer_->setInterval(1000);
     QObject::connect(this->dataTimer_, &QTimer::timeout, this, [this] {
         this->updateCaptions();
+        this->updateSubLoginHint();
         qint64 speed = 0;
         if (this->video_ != nullptr && !this->config_.channel.isEmpty() &&
             this->video_->intProperty("cache-speed", speed) && speed > 0)
@@ -1145,20 +1162,45 @@ void WatchPane::setPaused(bool paused)
     }
 }
 
+void WatchPane::updateSubLoginHint()
+{
+    const bool loggedIn = hasWatchLogin();
+    if (loggedIn != this->hadWatchLogin_)
+    {
+        this->hadWatchLogin_ = loggedIn;
+        if (loggedIn && !this->paused_ && !this->config_.channel.isEmpty() &&
+            isSubscribedTo(this->config_.channel))
+        {
+            // Just logged in: switch to the ad-free stream.
+            this->startPlayback();
+        }
+    }
+    const bool show = !loggedIn && !this->config_.channel.isEmpty() &&
+                      isSubscribedTo(this->config_.channel);
+    if (show == this->subLoginButton_->isHidden())
+    {
+        this->subLoginButton_->setVisible(show);
+        this->updateSeparators();
+    }
+}
+
 void WatchPane::updateSubscriberState()
 {
     auto *tc = dynamic_cast<TwitchChannel *>(this->statusChannel_.get());
     if (tc == nullptr || this->config_.channel.isEmpty())
     {
+        this->updateSubLoginHint();
         return;
     }
     const auto sub = tc->isSubscriber();
     if (!sub.has_value() || *sub == isSubscribedTo(this->config_.channel))
     {
+        this->updateSubLoginHint();
         return;
     }
 
     setSubscribedTo(this->config_.channel, *sub);
+    this->updateSubLoginHint();
     if (hasWatchLogin() && !this->paused_)
     {
         // Switch between direct (subbed, no ads) and the proxies.

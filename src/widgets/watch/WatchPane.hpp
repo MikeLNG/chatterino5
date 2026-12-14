@@ -166,6 +166,7 @@ private:
     void showQualityMenu();
     void watchStreamStatus();
     void updateSubscriberState();
+    void updateSubLoginHint();
     void setPaused(bool paused);
     void updateStreamInfo();
     void updateInfoElide();
@@ -240,6 +241,10 @@ private:
     // Diagnostics (⋯ → Record diagnostics)
     WatchDiagnostics *diagnostics_{};
     QLabel *recLabel_{};
+    // "Sub · log in for no ads": subbed here, but without the ad-free
+    // login the stream still comes through the proxies (with their ads).
+    QToolButton *subLoginButton_{};
+    bool hadWatchLogin_ = false;
     /// ⚑: writes MARK into the log; greyed out while not recording
     QToolButton *markButton_{};
     /// How long the last playlist check took (ms), for the log
