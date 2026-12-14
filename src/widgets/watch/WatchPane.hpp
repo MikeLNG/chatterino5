@@ -104,6 +104,9 @@ public:
 
     /// Every pane in every Watch window.
     static const QList<WatchPane *> &all();
+    /// A pane playing this channel found it offline (Twitch's list of live
+    /// follows lags behind by a few minutes).
+    static bool isKnownOffline(const QString &login);
     /// The source playing now ("eu.luminous.dev", "direct", …), or empty.
     QString currentSourceLabel() const;
 
@@ -224,6 +227,8 @@ private:
     /// Captions on / off; shown only when the stream has captions.
     QToolButton *ccButton_{};
     bool captionsOn_ = false;
+    // The channel last found offline; cleared once it plays again.
+    QString offlineChannel_;
     QSlider *volumeSlider_;
     QToolButton *moreButton_;
     /// The dark grey player bar under the video: ⏸ ⟳ … 🔊 volume Source ⛶

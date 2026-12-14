@@ -88,6 +88,9 @@ private:
     int generation_ = 0;
 
     QHash<QString, QPixmap> thumbnails_;
+    // When each thumbnail was last asked for: refreshes on every hover
+    // don't download them again more than once a minute.
+    QHash<QString, QDateTime> thumbnailTimes_;
     QHash<QString, QPixmap> avatars_;
     QHash<QString, QString> avatarUrls_;
 

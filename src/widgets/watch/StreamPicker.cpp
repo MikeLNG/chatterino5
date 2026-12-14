@@ -7,6 +7,7 @@
 #include "providers/twitch/api/Helix.hpp"
 #include "widgets/watch/FollowingFeed.hpp"
 #include "widgets/watch/StreamCards.hpp"
+#include "widgets/watch/WatchPane.hpp"
 
 #include <QApplication>
 #include <QCursor>
@@ -459,6 +460,11 @@ QList<StreamPicker::Entry> StreamPicker::followEntries() const
     QList<Entry> others;
     for (const auto &s : FollowingFeed::instance().streams())
     {
+        if (WatchPane::isKnownOffline(s.login))
+        {
+            // Ended: the player knows before Twitch's list does.
+            continue;
+        }
         Entry e;
         e.login = s.login.toLower();
         e.displayName = s.displayName;
@@ -505,10 +511,13 @@ void StreamPicker::rebuild()
     {
         entries = this->followEntries();
         this->heading_->setText(
-            QStringLiteral("<b>Live now</b> · channels you follow%1")
+            QStringLiteral("<b>Live now</b> · channels you follow%1%2")
                 .arg(entries.isEmpty()
                          ? QString()
-                         : QStringLiteral(" (%1)").arg(entries.size())));
+                         : QStringLiteral(" (%1)").arg(entries.size()),
+                     feed.isLoading() && !entries.isEmpty()
+                         ? QStringLiteral(" · updating…")
+                         : QString()));
         if (entries.isEmpty())
         {
             if (!feed.isLoggedIn())

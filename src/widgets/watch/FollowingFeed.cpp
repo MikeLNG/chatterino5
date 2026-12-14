@@ -219,6 +219,13 @@ void FollowingFeed::loadThumbnails()
         {
             continue;
         }
+        const auto now = QDateTime::currentDateTime();
+        const auto last = this->thumbnailTimes_.value(s.login);
+        if (last.isValid() && last.secsTo(now) < 60)
+        {
+            continue;
+        }
+        this->thumbnailTimes_.insert(s.login, now);
         auto login = s.login;
         this->download(thumbnailUrl(s), [self, login](const QPixmap &pixmap) {
             if (self != nullptr)

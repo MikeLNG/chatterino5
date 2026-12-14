@@ -94,7 +94,10 @@ colours. The rest of the settings are plain Chatterino.
   **Source ▾** (quality), then the playing quality and proxy, ⚑ and ⋯.
   Faint lines separate the items.
 - **▸ Watch**: hover it to see your live follows (favourites first, then
-  by viewers) with thumbnails, viewers, category and title. Click one to
+  by viewers) with thumbnails, viewers, category and title. Hovering
+  asks Twitch for the list again ("updating…" shows meanwhile), and a
+  channel the player has found offline is left out, since Twitch's list
+  takes a few minutes to drop a stream that ended. Click one to
   play it in **this** position, keeping its quality and volume; the chat
   switches too. The channel already playing is marked. Moving the mouse
   away closes it; clicking ▸ Watch keeps it open until you click elsewhere

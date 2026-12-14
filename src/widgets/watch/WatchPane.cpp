@@ -11,6 +11,7 @@
 #include "singletons/Settings.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/watch/FollowingFeed.hpp"
 #include "widgets/watch/JumpSlider.hpp"
 #include "widgets/watch/MpvLoader.hpp"
 #include "widgets/watch/MpvWidget.hpp"
@@ -817,6 +818,17 @@ const QList<WatchPane *> &WatchPane::all()
     return allPanes();
 }
 
+bool WatchPane::isKnownOffline(const QString &login)
+{
+    const auto name = login.toLower();
+    return std::any_of(allPanes().begin(), allPanes().end(),
+                       [&](const WatchPane *p) {
+                           return !p->offlineChannel_.isEmpty() &&
+                                  p->offlineChannel_ == name &&
+                                  p->config_.channel.toLower() == name;
+                       });
+}
+
 QString WatchPane::currentSourceLabel() const
 {
     if (this->adMode_ == AdMode::Swap)
@@ -965,6 +977,13 @@ bool WatchPane::eventFilter(QObject *watched, QEvent *event)
     {
         if (event->type() == QEvent::Enter)
         {
+            // Ask Twitch for who's live now, so the list is fresh by the
+            // time the popup opens.
+            auto &feed = FollowingFeed::instance();
+            if (!feed.isLoading())
+            {
+                feed.refresh();
+            }
             if (this->picker_ == nullptr || !this->picker_->isVisible())
             {
                 this->pickerOpenTimer_->start();
@@ -1224,11 +1243,13 @@ void WatchPane::tryCurrentSource()
             switch (result.outcome)
             {
                 case StreamResolver::Outcome::Ok:
+                    this->offlineChannel_.clear();
                     this->resolved_ = result.stream;
                     this->playSelectedVariant();
                     break;
 
                 case StreamResolver::Outcome::Offline:
+                    this->offlineChannel_ = this->config_.channel.toLower();
                     this->video_->stop();
                     this->showMessage(QStringLiteral("%1 is offline.\nChecking "
                                                      "again every minute.")
