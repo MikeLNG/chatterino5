@@ -169,8 +169,8 @@ void minimiseMainWindow(const WatchRequest &request)
 }
 
 /// When the last Watch window closes, brings the main window back from
-/// minimised (in whatever state it had before: not maximised unless it
-/// was). Not while Chatterino is quitting.
+/// minimised, at its normal size and without focus. Not while Chatterino
+/// is quitting.
 void restoreMainWindow(const WatchWindow *closing)
 {
     if (isAppAboutToQuit())
@@ -190,9 +190,13 @@ void restoreMainWindow(const WatchWindow *closing)
     {
         return;
     }
+#ifdef USEWINSDK
+    // Back at its normal size, without taking focus from what you're
+    // using now.
+    ::ShowWindow(reinterpret_cast<HWND>(main.winId()), SW_SHOWNOACTIVATE);
+#else
     main.setWindowState(main.windowState() & ~Qt::WindowMinimized);
-    main.raise();
-    main.activateWindow();
+#endif
 }
 
 }  // namespace
