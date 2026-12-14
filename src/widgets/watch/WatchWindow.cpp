@@ -168,6 +168,33 @@ void minimiseMainWindow(const WatchRequest &request)
     }
 }
 
+/// When the last Watch window closes, brings the main window back from
+/// minimised (in whatever state it had before: not maximised unless it
+/// was). Not while Chatterino is quitting.
+void restoreMainWindow(const WatchWindow *closing)
+{
+    if (isAppAboutToQuit())
+    {
+        return;
+    }
+    for (auto *w : QApplication::topLevelWidgets())
+    {
+        if (w != closing && w->isVisible() &&
+            qobject_cast<const WatchWindow *>(w) != nullptr)
+        {
+            return;  // another Watch window is still open
+        }
+    }
+    auto &main = getApp()->getWindows()->getMainWindow();
+    if (!main.isVisible() || !main.isMinimized())
+    {
+        return;
+    }
+    main.setWindowState(main.windowState() & ~Qt::WindowMinimized);
+    main.raise();
+    main.activateWindow();
+}
+
 }  // namespace
 
 WatchWindow::WatchWindow()
@@ -847,6 +874,9 @@ void WatchWindow::restoreLayoutState(const QJsonObject &state)
         {
             return;
         }
+        // A fit still queued from opening the window must not undo these
+        // (opening can take longer than the wait above).
+        this->restoreGen_++;
         QList<QSplitter *> all{this->root_};
         all += this->root_->findChildren<QSplitter *>(
             QString(), Qt::FindDirectChildrenOnly);
@@ -1000,9 +1030,11 @@ void WatchWindow::rebuildLayout()
     this->area_->layout()->addWidget(root);
     this->updateToolbar();
 
-    // Sizes are only known once the new tree has been laid out.
-    QTimer::singleShot(0, this, [this] {
-        this->fitAll();
+    // Sizes are only known once the new tree has been laid out. If saved
+    // dividers were put back meanwhile, keep them.
+    const int gen = this->restoreGen_;
+    QTimer::singleShot(0, this, [this, gen] {
+        this->fitAll(gen != this->restoreGen_);
     });
 }
 
@@ -1028,12 +1060,14 @@ void WatchWindow::fitAll(bool keepManual)
         fit(child);
     }
 
-    // Let the splitters apply, then make every video 16:9.
-    QTimer::singleShot(0, this, [this, keepManual] {
+    // Let the splitters apply, then make every video 16:9 (unless saved
+    // chat sizes were put back in the meantime).
+    const int gen = this->restoreGen_;
+    QTimer::singleShot(0, this, [this, keepManual, gen] {
         const int n = paneCount(this->layout_);
         for (int i = 0; i < n && i < this->panes_.size(); i++)
         {
-            if (keepManual)
+            if (keepManual || gen != this->restoreGen_)
             {
                 this->panes_[i]->refit();
             }
@@ -1377,6 +1411,10 @@ void WatchWindow::closeEvent(QCloseEvent *event)
         p->stopPlayback();
     }
     BaseWindow::closeEvent(event);
+    if (event->isAccepted())
+    {
+        restoreMainWindow(this);
+    }
 }
 
 }  // namespace chatterino::watch

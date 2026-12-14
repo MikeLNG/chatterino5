@@ -17,7 +17,9 @@ opens a **new** Watch window, so several can be open at once. **▦ Layouts**,
 Ctrl+N and **Add to Watch…** act on the Watch window you used last.
 
 Starting a stream (from the Watch dialog or the Following tab) minimises the
-main Chatterino window, so it doesn't sit half-visible behind the video.
+main Chatterino window, so it doesn't sit half-visible behind the video. Closing
+the last Watch window brings it back from the taskbar, in the state it had
+(it isn't maximised unless it was before).
 
 **Pinning to the taskbar:** pin `chatterino.exe` itself and extract each new
 build over the same folder. The open window then shares the pinned button.
@@ -166,7 +168,8 @@ Each layout remembers how you last used it: the window's size, position and
 maximised state, Flip rows / Flip side, the dividers between streams and
 every video/chat divider. Switching to a layout (or opening a Watch window
 in it) brings that back; a layout you haven't used yet keeps the current
-window. Full screen isn't remembered, and a window snapped with Windows
+window. The video/chat divider also comes back when the window is closed
+and a stream is opened again. Full screen isn't remembered, and a window snapped with Windows
 Snap comes back at the same place and size but no longer counts as snapped.
 
 - **Flip rows** (Ctrl+F): swap the top and bottom rows (2 stacked, 3 and 4

@@ -88,6 +88,9 @@ private:
     bool restoreBounds(const QJsonObject &bounds);
     /// Bounds to apply once the window is shown.
     QJsonObject pendingBounds_;
+    // Bumped when saved dividers are put back, so a fit queued before that
+    // (a slow window open) doesn't undo them.
+    int restoreGen_ = 0;
     /// Windows: the window's last normal (not maximised) rectangle in
     /// physical pixels, from Windows itself.
     QRect lastNativeBounds_;
