@@ -93,7 +93,7 @@ jobs:
               -DCMAKE_C_COMPILER_LAUNCHER=sccache `
               -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
               -DUSE_PRECOMPILED_HEADERS=ON `
-              -DBUILD_WITH_CRASHPAD=OFF `
+              -DBUILD_WITH_CRASHPAD=On `
               -DCHATTERINO_NIGHTLY_BUILD=On `
               -DCHATTERINO_UPDATER=OFF `
               -DFORCE_JSON_GENERATION=Off `
@@ -101,6 +101,18 @@ jobs:
               ..
           set cl=/MP
           nmake /S /NOLOGO
+
+      # Crash reports: crashpad writes a .dmp to %APPDATA%\Chatterino2\Crashes
+      # (never uploaded). The .pdb goes on the release to read them with.
+      - name: Build crashpad
+        shell: pwsh
+        run: |
+          cd build
+          set cl=/MP
+          nmake /S /NOLOGO chatterino-crash-handler
+          mkdir Chatterino2/crashpad
+          cp bin/crashpad/crashpad-handler.exe Chatterino2/crashpad/crashpad-handler.exe
+          7z a chatterino.pdb.7z bin/chatterino.pdb
 
       - name: Prepare build dir
         run: |
@@ -156,7 +168,7 @@ jobs:
           # Replace the previous preview (release and tag) with this build.
           gh release delete $Env:RELEASE_TAG --repo ${{ github.repository }} --yes --cleanup-tag 2>$null
           $global:LASTEXITCODE = 0
-          gh release create $Env:RELEASE_TAG chatterino-windows-x86-64.zip `
+          gh release create $Env:RELEASE_TAG chatterino-windows-x86-64.zip chatterino.pdb.7z `
               --repo ${{ github.repository }} `
               --target ${{ github.sha }} `
               --title "Watch preview ($short)" `

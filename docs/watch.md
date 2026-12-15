@@ -368,6 +368,17 @@ If you're subbed to a channel but haven't logged in, its purple bar shows a
 yellow **Sub · log in for no ads**; click it to log in. Once you have, every
 pane on a subbed channel switches to the ad-free stream by itself.
 
+## Crash reports
+
+If Chatterino crashes, a crash report (a `.dmp` file) is saved to
+`%APPDATA%\Chatterino2\Crashes\reports`. It's never uploaded. The next time
+Chatterino starts, a window says it crashed and links that folder. To get a
+crash looked at, send the newest `.dmp`. It's a snapshot of Chatterino's
+memory, so it can include your Twitch logins and recent chat; logging out and
+in again afterwards replaces the logins. Each Watch preview release also has
+`chatterino.pdb.7z`, the debug symbols that turn a report into the exact
+place in the code.
+
 ## libmpv
 
 The player is libmpv, loaded at runtime. Windows builds from CI ship

@@ -53,8 +53,11 @@ LastRunCrashDialog::LastRunCrashDialog(const Args &args, const Paths &paths)
         LayoutCreator<LastRunCrashDialog>(this).setLayoutType<QVBoxLayout>();
 
     QString text =
-        u"Chatterino unexpectedly crashed and restarted. "_s
-        "<i>You can disable automatic restarts in the settings.</i><br><br>";
+        args.crashRecovery
+            ? u"Chatterino unexpectedly crashed and restarted. "_s
+              "<i>You can disable automatic restarts in the settings.</i>"
+              "<br><br>"
+            : u"Chatterino crashed the last time it ran.<br><br>"_s;
 
 #ifdef CHATTERINO_WITH_CRASHPAD
     auto reportsDir = QDir(paths.crashdumpDirectory).filePath(u"reports"_s);
@@ -75,17 +78,14 @@ LastRunCrashDialog::LastRunCrashDialog(const Args &args, const Paths &paths)
         text += u".<br>"_s;
     }
 
+    // Chatterino5: crashes of this build go to whoever maintains it, not
+    // to the upstream issue tracker.
     text +=
         "Crash reports are <b>only stored locally</b> and never uploaded.<br>"
-        "<br>Please <a "
-        "href=\"https://github.com/Chatterino/chatterino2/issues/new\">report "
-        "the crash</a> "
-        u"so it can be prevented in the future."_s;
-
-    if (Version::instance().isNightly())
-    {
-        text += u" Make sure you're using the latest nightly version!"_s;
-    }
+        "<br>To get the crash looked at, send the newest <code>.dmp</code> "
+        "file in that folder. It's a snapshot of Chatterino's memory, so it "
+        "can include your Twitch logins and recent chat; logging out and in "
+        u"again afterwards replaces the logins."_s;
 
     text +=
         u"<br>For more information, <a href=\"https://wiki.chatterino.com/Crash%20Analysis/\">consult the wiki</a>."_s;

@@ -20,12 +20,15 @@
 #include "widgets/dialogs/LastRunCrashDialog.hpp"
 
 #include <QApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QPalette>
 #include <QStyleFactory>
 #include <Qt>
 #include <QtConcurrent>
 
+#include <algorithm>
 #include <csignal>
 #include <cstdlib>
 #include <tuple>
@@ -115,6 +118,47 @@ void initQt(const Args &args)
 
     installCustomPalette();
 }
+
+#if defined(Q_OS_WIN) && defined(CHATTERINO_WITH_CRASHPAD)
+/// Whether crashpad saved a report since the last start (also when
+/// Chatterino wasn't restarted after the crash). Remembers the newest one
+/// seen, so each crash is only shown once.
+bool hasNewCrashReport(const Paths &paths)
+{
+    const QDir base(paths.crashdumpDirectory);
+    QFile marker(base.filePath(QStringLiteral("last-seen-crash.txt")));
+
+    qint64 newest = 0;
+    const QDir reports(base.filePath(QStringLiteral("reports")));
+    for (const auto &info : reports.entryInfoList({QStringLiteral("*.dmp")},
+                                                  QDir::Files, QDir::Time))
+    {
+        newest = info.lastModified().toMSecsSinceEpoch();
+        break;  // sorted newest first
+    }
+
+    qint64 seen = -1;
+    if (marker.open(QIODevice::ReadOnly))
+    {
+        bool ok = false;
+        seen = marker.readAll().trimmed().toLongLong(&ok);
+        if (!ok)
+        {
+            seen = -1;
+        }
+        marker.close();
+    }
+
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        marker.write(QByteArray::number(std::max(newest, now)));
+    }
+    // No marker yet: first start with crash reports on; older reports
+    // aren't news.
+    return seen >= 0 && newest > seen;
+}
+#endif
 
 void showLastCrashDialog(const Args &args, const Paths &paths)
 {
@@ -250,7 +294,13 @@ void runGui(QApplication &a, const Modes &modes, const Paths &paths,
     initSignalHandler();
 
 #ifdef Q_OS_WIN
-    if (args.crashRecovery)
+#    ifdef CHATTERINO_WITH_CRASHPAD
+    // Also marks the report as seen when it was restarted after a crash.
+    const bool newCrash = hasNewCrashReport(paths);
+#    else
+    const bool newCrash = false;
+#    endif
+    if (args.crashRecovery || newCrash)
     {
         showLastCrashDialog(args, paths);
     }
