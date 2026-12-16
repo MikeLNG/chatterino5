@@ -356,7 +356,21 @@ To find out why an ad got through, turn on **⋯ → Record diagnostics** before
 it happens. The log then shows which source the stream started on and where
 its playlist comes from, the exact marker that counted as an ad, each backup
 tried and why it was skipped (its own ad marker, or the error), and whether
-the stream was hidden.
+the stream was hidden. It also records:
+
+- the ad settings and sources when recording starts;
+- for every stream request, why it was made, the source, the playlist host and
+  the playback token's ad flags (`show_ads`, `server_ads`, `subscriber`, …);
+- Twitch's server info for the stream (country, cluster, node, …);
+- each ad marker as it first appears, with all its attributes and how many
+  seconds after the newest segment it starts (early warning);
+- changes in stream breaks (DISCONTINUITY) and prefetch segments;
+- the quality and seconds since opening when an ad starts, and how fast each
+  backup's playlist answered.
+
+The log never contains your IP address, login token, user or device IDs or
+token signatures. The streamer's own ad breaks (shown by Xtra5s) can't be
+recorded here: Chatterino has no Twitch live-events connection for them.
 
 ### Ad-free subs
 

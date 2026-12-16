@@ -10,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QWidget>
 
@@ -297,6 +298,15 @@ private:
     int swapIndex_ = 0;
     QString swapUrl_;
     QString swapLabel_;
+    /// Diagnostics: ad markers already logged, the last stream-break and
+    /// prefetch counts, and when the current stream was opened.
+    QSet<QString> adMarkersSeen_;
+    int lastDiscontinuities_ = -1;
+    int lastPrefetch_ = -1;
+    QElapsedTimer streamOpened_;
+    /// Diagnostics: where a newly resolved stream comes from, its playback
+    /// token's ad flags and Twitch's server info.
+    void logStreamRequest();
     /// Bumped to drop backup lookups and "ad over" timers in flight.
     int swapGeneration_ = 0;
     QString variantUrl_;
