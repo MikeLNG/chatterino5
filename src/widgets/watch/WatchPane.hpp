@@ -109,6 +109,9 @@ public:
     static bool isKnownOffline(const QString &login);
     /// The source playing now ("eu.luminous.dev", "direct", …), or empty.
     QString currentSourceLabel() const;
+    /// The source the stream was opened through (ignores a backup playing
+    /// during an ad), or empty.
+    QString mainSourceLabel() const;
 
 Q_SIGNALS:
     /// bytesDownloaded() went up (about once a second while playing).

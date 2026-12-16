@@ -347,9 +347,16 @@ stitched-ad date range). Settings → Chatterino5 → **Ads**:
   too is skipped. Unlike Xtra, this also works while a playlist proxy is on.
 - **Hide the video and mute during ads** (on): if no backup is ad-free (or
   video swap is off), the video is covered with "Ad break" (with a countdown
-  when Twitch says how long) and muted until it's over.
+  when Twitch says how long) and muted until it's over. It also says which
+  source the stream was on (`via eu.luminous.dev`, `via direct`, …).
 
 Channels you're subbed to (with the ad-free login) aren't checked.
+
+To find out why an ad got through, turn on **⋯ → Record diagnostics** before
+it happens. The log then shows which source the stream started on and where
+its playlist comes from, the exact marker that counted as an ad, each backup
+tried and why it was skipped (its own ad marker, or the error), and whether
+the stream was hidden.
 
 ### Ad-free subs
 

@@ -156,6 +156,7 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
     struct Range {
         QDateTime start;
         QDateTime end;
+        QString line;
     };
     QList<Range> adRanges;
     QDateTime pendingTime;
@@ -211,6 +212,7 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
                 }
                 r.end = r.start.addMSecs(qint64(secs * 1000));
             }
+            r.line = line;
             adRanges.append(r);
         }
         else if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
@@ -241,6 +243,7 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
     if (title == "Amazon" || title == "Adform" || title == "DCM")
     {
         out.ad = true;
+        out.reason = QStringLiteral("segment title \"%1\"").arg(lastTitle);
     }
     if (lastTime.isValid())
     {
@@ -251,6 +254,12 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
                 out.ad = true;
                 out.secondsLeft =
                     std::max(0.0, double(lastTime.msecsTo(r.end)) / 1000.0);
+                if (out.reason.isEmpty())
+                {
+                    out.reason = QStringLiteral("segment at %1 is inside %2")
+                                     .arg(lastTime.toString(Qt::ISODateWithMs),
+                                          r.line.left(300));
+                }
                 break;
             }
         }

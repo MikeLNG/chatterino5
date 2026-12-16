@@ -734,7 +734,13 @@ WatchPane::WatchPane(int index, QWidget *parent)
             Q_EMIT this->configChanged();
         });
     QObject::connect(this->video_, &MpvWidget::playbackStarted, this, [this] {
-        this->logEvent(QStringLiteral("Playback started"));
+        this->logEvent(
+            QStringLiteral("Playback started via %1 (playlist from %2)")
+                .arg(this->adMode_ == AdMode::Swap ? this->swapLabel_
+                                                   : this->mainSourceLabel(),
+                     QUrl(this->adMode_ == AdMode::Swap ? this->swapUrl_
+                                                        : this->variantUrl_)
+                         .host()));
         if (this->adMode_ != AdMode::Hidden)
         {
             this->showVideo();
@@ -844,6 +850,15 @@ bool WatchPane::isKnownOffline(const QString &login)
                                   p->offlineChannel_ == name &&
                                   p->config_.channel.toLower() == name;
                        });
+}
+
+QString WatchPane::mainSourceLabel() const
+{
+    if (this->sourceIndex_ >= this->sources_.size())
+    {
+        return {};
+    }
+    return this->sources_.at(this->sourceIndex_).label;
 }
 
 QString WatchPane::currentSourceLabel() const
@@ -1685,7 +1700,18 @@ void WatchPane::pollAds()
         {
             if (!this->adInMain_)
             {
-                this->logEvent(QStringLiteral("Ad break started"));
+                // Where the ad came from: the source this stream was opened
+                // through, and the host its playlist is fetched from.
+                this->logEvent(
+                    QStringLiteral(
+                        "Ad break started on %1 (playlist from %2%3): %4")
+                        .arg(this->mainSourceLabel(), QUrl(url).host(),
+                             this->resolved_.mpvHttpProxy.isEmpty()
+                                 ? QString()
+                                 : QStringLiteral(" through proxy %1")
+                                       .arg(QUrl(this->resolved_.mpvHttpProxy)
+                                                .host()),
+                             check.reason));
                 // Drops a pending "ad over" from a break that came back.
                 this->swapGeneration_++;
             }
@@ -1741,11 +1767,14 @@ void WatchPane::pollAds()
                 {
                     return;
                 }
-                if (checkPlaylistForAds(swapReply->readAll()).ad)
+                const auto swapCheck =
+                    checkPlaylistForAds(swapReply->readAll());
+                if (swapCheck.ad)
                 {
                     this->logEvent(
-                        QStringLiteral("Ad: %1 has ads too, trying the next")
-                            .arg(this->swapLabel_));
+                        QStringLiteral("Ad: %1 has ads too (%2), trying the "
+                                       "next")
+                            .arg(this->swapLabel_, swapCheck.reason));
                     this->swapIndex_++;
                     this->trySwap();
                 }
@@ -1825,12 +1854,20 @@ void WatchPane::trySwap()
                     {
                         return;
                     }
-                    if (reply->error() != QNetworkReply::NoError ||
-                        checkPlaylistForAds(reply->readAll()).ad)
+                    if (reply->error() != QNetworkReply::NoError)
                     {
                         this->logEvent(
-                            QStringLiteral("Ad: %1 has ads or failed")
-                                .arg(label));
+                            QStringLiteral("Ad: %1 playlist failed: %2")
+                                .arg(label, reply->errorString()));
+                        this->swapIndex_++;
+                        this->trySwap();
+                        return;
+                    }
+                    const auto check = checkPlaylistForAds(reply->readAll());
+                    if (check.ad)
+                    {
+                        this->logEvent(QStringLiteral("Ad: %1 has ads too (%2)")
+                                           .arg(label, check.reason));
                         this->swapIndex_++;
                         this->trySwap();
                         return;
@@ -1860,6 +1897,9 @@ void WatchPane::startSwap(const QString &url, const QString &label)
 
 void WatchPane::giveUpOnAd(double secondsLeft)
 {
+    this->logEvent(getSettings()->watchHideAds
+                       ? QStringLiteral("Ad: hiding the stream until it's over")
+                       : QStringLiteral("Ad: playing it (hiding ads is off)"));
     this->adGaveUp_ = true;
     this->swapLimit_->stop();
     const bool wasSwapped = this->adMode_ == AdMode::Swap;
@@ -1890,6 +1930,11 @@ void WatchPane::hideForAd(double secondsLeft)
     {
         text +=
             QStringLiteral(" (about %1 s)").arg(int(std::ceil(secondsLeft)));
+    }
+    // Which source the ad came through (a proxy, or Twitch directly).
+    if (const auto source = this->mainSourceLabel(); !source.isEmpty())
+    {
+        text += QStringLiteral("\nvia %1").arg(source);
     }
     this->showMessage(text);
     this->updateHeader();

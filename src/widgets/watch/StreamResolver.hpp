@@ -81,6 +81,9 @@ struct AdCheck {
     bool ad = false;
     /// Seconds until the ad break ends, if the playlist says (else -1).
     double secondsLeft = -1;
+    /// What counted as an ad (for the diagnostics log), e.g. the segment
+    /// title or the ad's EXT-X-DATERANGE line.
+    QString reason;
 };
 AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist);
 
