@@ -91,7 +91,106 @@ QMap<QString, QString> parseAttributes(const QString &line)
     return out;
 }
 
+QString shortValue(const QString &value)
+{
+    constexpr int maxLength = 80;
+    return value.size() > maxLength
+               ? value.left(maxLength) + QStringLiteral("…(%1)").arg(value.size())
+               : value;
+}
+
 }  // namespace
+
+QString tokenFlagsSummary(const QString &tokenJson)
+{
+    const auto root = QJsonDocument::fromJson(tokenJson.toUtf8()).object();
+    if (root.isEmpty())
+    {
+        return {};
+    }
+    static const QStringList keys{
+        "show_ads",   "server_ads", "hide_ads",    "adblock",
+        "subscriber", "turbo",      "role",        "partner",
+        "privileged", "platform",   "player_type", "geoblock_reason",
+        "ci_gb",      "mature",     "game",
+    };
+    QStringList parts;
+    for (const auto &key : keys)
+    {
+        if (!root.contains(key))
+        {
+            continue;
+        }
+        const auto v = root.value(key);
+        QString text;
+        if (v.isBool())
+        {
+            text = v.toBool() ? "true" : "false";
+        }
+        else if (v.isDouble())
+        {
+            text = QString::number(v.toDouble());
+        }
+        else if (v.isNull())
+        {
+            text = "null";
+        }
+        else if (v.isString())
+        {
+            text = v.toString();
+        }
+        else
+        {
+            text = QString::fromUtf8(
+                QJsonDocument(v.toObject()).toJson(QJsonDocument::Compact));
+        }
+        parts << QStringLiteral("%1=%2").arg(key, shortValue(text));
+    }
+    const auto bitrates =
+        root.value("chansub").toObject().value("restricted_bitrates").toArray();
+    if (!bitrates.isEmpty())
+    {
+        parts << QStringLiteral("restricted_bitrates=%1")
+                     .arg(QString::fromUtf8(
+                         QJsonDocument(bitrates).toJson(QJsonDocument::Compact)));
+    }
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString twitchInfoSummary(const QByteArray &multivariantPlaylist)
+{
+    static const QStringList drop{"USER-IP", "VIDEO-SESSION-ID", "SERVING-ID",
+                                  "SESSION-ID"};
+    for (auto line : QString::fromUtf8(multivariantPlaylist).split('\n'))
+    {
+        line = line.trimmed();
+        if (!line.startsWith("#EXT-X-TWITCH-INFO:"))
+        {
+            continue;
+        }
+        static const QRegularExpression re(
+            R"re(([A-Z0-9-]+)=("[^"]*"|[^,]*))re");
+        QStringList parts;
+        auto it = re.globalMatch(line.mid(line.indexOf(':') + 1));
+        while (it.hasNext())
+        {
+            const auto m = it.next();
+            auto value = m.captured(2);
+            if (value.startsWith('"') && value.endsWith('"') &&
+                value.size() >= 2)
+            {
+                value = value.mid(1, value.size() - 2);
+            }
+            if (!drop.contains(m.captured(1)))
+            {
+                parts << QStringLiteral("%1=%2").arg(m.captured(1),
+                                                     shortValue(value));
+            }
+        }
+        return parts.join(QStringLiteral(" · "));
+    }
+    return {};
+}
 
 const QStringList &qualityNames()
 {
@@ -159,6 +258,9 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
         QString line;
     };
     QList<Range> adRanges;
+    QList<AdMarker> markers;
+    int discontinuities = 0;
+    int prefetch = 0;
     QDateTime pendingTime;
     QString pendingTitle;
     QDateTime lastTime;
@@ -214,6 +316,21 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
             }
             r.line = line;
             adRanges.append(r);
+            QStringList shown;
+            for (auto it = attrs.begin(); it != attrs.end(); ++it)
+            {
+                shown << QStringLiteral("%1=%2").arg(it.key(),
+                                                     shortValue(it.value()));
+            }
+            markers.append({attr("ID"), r.start, shown.join(' ')});
+        }
+        else if (line == "#EXT-X-DISCONTINUITY")
+        {
+            discontinuities++;
+        }
+        else if (line.startsWith("#EXT-X-TWITCH-PREFETCH:"))
+        {
+            prefetch++;
         }
         else if (line.startsWith("#EXT-X-PROGRAM-DATE-TIME:"))
         {
@@ -235,6 +352,10 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
     }
 
     AdCheck out;
+    out.markers = markers;
+    out.discontinuities = discontinuities;
+    out.prefetch = prefetch;
+    out.newestSegment = lastTime;
     if (!haveSegment)
     {
         return out;
@@ -737,6 +858,9 @@ void StreamResolver::fetchMaster(const QUrl &url, const QString &proxyUrl,
             result.stream.sourceLabel = label;
             result.stream.mpvHttpProxy = mpvProxy;
             result.stream.variants = parseMultivariantPlaylist(body, url);
+            result.stream.tokenFlags = tokenFlagsSummary(
+                QUrlQuery(url).queryItemValue("token", QUrl::FullyDecoded));
+            result.stream.twitchInfo = twitchInfoSummary(body);
             if (result.stream.variants.isEmpty())
             {
                 callback(

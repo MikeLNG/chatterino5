@@ -1336,6 +1336,11 @@ void WatchPane::tryCurrentSource()
                 case StreamResolver::Outcome::Ok:
                     this->offlineChannel_.clear();
                     this->resolved_ = result.stream;
+                    this->streamOpened_.start();
+                    this->adMarkersSeen_.clear();
+                    this->lastDiscontinuities_ = -1;
+                    this->lastPrefetch_ = -1;
+                    this->logStreamRequest();
                     this->playSelectedVariant();
                     break;
 
@@ -1354,6 +1359,31 @@ void WatchPane::tryCurrentSource()
                     break;
             }
         });
+}
+
+void WatchPane::logStreamRequest()
+{
+    const auto host = this->resolved_.variants.isEmpty()
+                          ? QStringLiteral("?")
+                          : QUrl(this->resolved_.variants.first().url).host();
+    this->logEvent(QStringLiteral("Stream request via %1 (playlist from %2%3)")
+                       .arg(this->mainSourceLabel(), host,
+                            this->resolved_.mpvHttpProxy.isEmpty()
+                                ? QString()
+                                : QStringLiteral(" through proxy %1")
+                                      .arg(QUrl(this->resolved_.mpvHttpProxy)
+                                               .host())));
+    this->logEvent(
+        QStringLiteral("Token: %1")
+            .arg(this->resolved_.tokenFlags.isEmpty()
+                     ? QStringLiteral("not in the playlist address "
+                                      "(playlist proxy)")
+                     : this->resolved_.tokenFlags));
+    if (!this->resolved_.twitchInfo.isEmpty())
+    {
+        this->logEvent(
+            QStringLiteral("Twitch info: %1").arg(this->resolved_.twitchInfo));
+    }
 }
 
 void WatchPane::sourceFailed(const QString &reason)
@@ -1730,6 +1760,44 @@ void WatchPane::pollAds()
             return;
         }
         const auto check = checkPlaylistForAds(reply->readAll());
+        // Diagnostics: every ad marker as it first appears (with how far
+        // ahead of the newest segment it starts), stream breaks and
+        // prefetch segments.
+        for (const auto &marker : check.markers)
+        {
+            const auto key = marker.id.isEmpty() ? marker.line : marker.id;
+            if (this->adMarkersSeen_.contains(key))
+            {
+                continue;
+            }
+            this->adMarkersSeen_.insert(key);
+            const auto lead =
+                check.newestSegment.isValid() && marker.start.isValid()
+                    ? QStringLiteral(" (starts %1 s after the newest segment)")
+                          .arg(double(check.newestSegment.msecsTo(
+                                   marker.start)) /
+                                   1000.0,
+                               0, 'f', 1)
+                    : QString();
+            this->logEvent(
+                QStringLiteral("Ad marker appeared%1: %2").arg(lead, marker.line));
+        }
+        if (this->lastDiscontinuities_ >= 0 &&
+            check.discontinuities != this->lastDiscontinuities_)
+        {
+            this->logEvent(
+                QStringLiteral("Stream breaks (DISCONTINUITY) in the playlist: "
+                               "%1")
+                    .arg(check.discontinuities));
+        }
+        this->lastDiscontinuities_ = check.discontinuities;
+        if (check.prefetch != this->lastPrefetch_ &&
+            (this->lastPrefetch_ < 0 || this->adInMain_ || check.ad))
+        {
+            this->logEvent(
+                QStringLiteral("Prefetch segments: %1").arg(check.prefetch));
+        }
+        this->lastPrefetch_ = check.prefetch;
         if (check.ad)
         {
             if (!this->adInMain_)
@@ -1746,6 +1814,13 @@ void WatchPane::pollAds()
                                        .arg(QUrl(this->resolved_.mpvHttpProxy)
                                                 .host()),
                              check.reason));
+                this->logEvent(
+                    QStringLiteral("Ad context: quality %1 · %2 s after "
+                                   "opening the stream")
+                        .arg(this->currentVariantName_)
+                        .arg(this->streamOpened_.isValid()
+                                 ? this->streamOpened_.elapsed() / 1000
+                                 : -1));
                 // Drops a pending "ad over" from a break that came back.
                 this->swapGeneration_++;
             }
@@ -1880,10 +1955,21 @@ void WatchPane::trySwap()
             req.setTransferTimeout(5000);
             auto *reply = this->swapNam_->get(req);
             const auto url = variant->url;
+            QElapsedTimer asked;
+            asked.start();
+            if (!result.stream.tokenFlags.isEmpty())
+            {
+                this->logEvent(QStringLiteral("Ad: %1 token: %2")
+                                   .arg(source.label, result.stream.tokenFlags));
+            }
             QObject::connect(
                 reply, &QNetworkReply::finished, this,
-                [this, reply, url, generation, label = source.label] {
+                [this, reply, url, generation, asked, label = source.label] {
                     reply->deleteLater();
+                    this->logEvent(QStringLiteral("Ad: %1 playlist answered in "
+                                                  "%2 ms")
+                                       .arg(label)
+                                       .arg(asked.elapsed()));
                     if (generation != this->swapGeneration_ || !this->adInMain_)
                     {
                         return;
@@ -2152,6 +2238,33 @@ void WatchPane::setRecording(bool recording, bool reveal)
                 .arg(this->config_.quality)
                 .arg(this->config_.volume)
                 .arg(this->config_.muted ? " (muted)" : ""));
+        {
+            // Diagnostics: the ad settings and the stream as it is now.
+            auto *s = getSettings();
+            QStringList sources;
+            for (const auto &source : this->sources_)
+            {
+                sources << source.label;
+            }
+            this->diagnostics_->event(
+                QStringLiteral("Ad settings: hide ads=%1 · video swap=%2 (%3) "
+                               "· sources: %4")
+                    .arg(QString(s->watchHideAds ? "on" : "off"),
+                         QString(s->watchVideoSwap ? "on" : "off"),
+                         QString::number(
+                             s->watchVideoSwapPlayers.getValue()
+                                 .split('\n', Qt::SkipEmptyParts)
+                                 .size()) +
+                             " entries",
+                         sources.join(", ")));
+            this->diagnostics_->event(QStringLiteral(
+                "Streamer ad breaks: not recorded here (Chatterino has no "
+                "Twitch live-events connection for them)"));
+            if (!this->resolved_.variants.isEmpty())
+            {
+                this->logStreamRequest();
+            }
+        }
         this->recLabel_->setText("● REC");
         this->recLabel_->show();
         this->markButton_->setEnabled(true);

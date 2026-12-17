@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -64,7 +65,21 @@ struct ResolvedStream {
     QList<StreamVariant> variants;
     /// Passed to mpv's http-proxy option (empty for none).
     QString mpvHttpProxy;
+    /// For the diagnostics log: the playback token's ad flags (show_ads,
+    /// server_ads, hide_ads, subscriber, turbo...; never IDs or the IP), and
+    /// Twitch's EXT-X-TWITCH-INFO line (country, cluster, node...; never the
+    /// IP or session IDs). Empty when the playlist doesn't carry them.
+    QString tokenFlags;
+    QString twitchInfo;
 };
+
+/// The playback token's ad-related flags, e.g. "show_ads=true · server_ads=
+/// true · subscriber=false", from the token's JSON. User / device IDs and the
+/// IP address are never included.
+QString tokenFlagsSummary(const QString &tokenJson);
+/// Twitch's EXT-X-TWITCH-INFO attributes from a multivariant playlist, without
+/// USER-IP and the session / serving IDs.
+QString twitchInfoSummary(const QByteArray &multivariantPlaylist);
 
 /// One line of the playlist-proxy list / HTTP-proxy list as a source (the
 /// line without a leading '#').
@@ -77,7 +92,23 @@ StreamSource videoSwapSource(QString line);
 /// What a media playlist says about ads, read like Xtra does: the newest
 /// segment is an ad if its title is Amazon / Adform / DCM, or it falls
 /// inside one of Twitch's stitched-ad date ranges.
+/// One of Twitch's ad markers (EXT-X-DATERANGE) in a media playlist.
+struct AdMarker {
+    QString id;
+    QDateTime start;
+    /// Its attributes, long values shortened (for the log).
+    QString line;
+};
+
 struct AdCheck {
+    /// Every ad marker in the playlist, and the newest segment's time (for
+    /// how far ahead of the live edge a marker appears).
+    QList<AdMarker> markers;
+    QDateTime newestSegment;
+    /// Stream breaks (EXT-X-DISCONTINUITY) and Twitch's prefetch segments in
+    /// the playlist: early signs of a stitched ad.
+    int discontinuities = 0;
+    int prefetch = 0;
     bool ad = false;
     /// Seconds until the ad break ends, if the playlist says (else -1).
     double secondsLeft = -1;
