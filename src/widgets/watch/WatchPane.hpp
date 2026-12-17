@@ -248,6 +248,9 @@ private:
     // login the stream still comes through the proxies (with their ads).
     QToolButton *subLoginButton_{};
     bool hadWatchLogin_ = false;
+    // The volume when a slider drag began: dragging down to 0 mutes, and
+    // unmuting brings this back.
+    int dragStartVolume_ = 0;
     /// ⚑: writes MARK into the log; greyed out while not recording
     QToolButton *markButton_{};
     /// How long the last playlist check took (ms), for the log

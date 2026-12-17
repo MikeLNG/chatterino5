@@ -693,6 +693,11 @@ WatchPane::WatchPane(int index, QWidget *parent)
                      [this](int v) {
                          this->setVolume(v);
                      });
+    QObject::connect(this->volumeSlider_, &QSlider::sliderPressed, this,
+                     [this] {
+                         this->dragStartVolume_ =
+                             this->config_.muted ? 0 : this->config_.volume;
+                     });
     QObject::connect(this->volumeSlider_, &QSlider::sliderReleased, this,
                      [this] {
                          Q_EMIT this->configChanged();
@@ -902,10 +907,17 @@ void WatchPane::setConfig(const PaneConfig &config)
         config.channel.compare(this->config_.channel, Qt::CaseInsensitive) != 0;
     this->config_ = config;
     this->config_.channel = config.channel.trimmed().toLower();
+    if (this->config_.volume <= 0)
+    {
+        // Saved before muting kept the level: 0 now means muted.
+        this->config_.muted = true;
+        this->config_.volume = 50;
+    }
 
     {
         QSignalBlocker block(this->volumeSlider_);
-        this->volumeSlider_->setValue(this->config_.volume);
+        this->volumeSlider_->setValue(
+            this->config_.muted ? 0 : this->config_.volume);
     }
     this->video_->setVolume(this->config_.volume);
     this->video_->setMuted(this->config_.muted);
@@ -1097,14 +1109,36 @@ void WatchPane::setMuted(bool muted)
     this->config_.muted = muted;
     // During a hidden ad it stays muted; the choice applies afterwards.
     this->video_->setMuted(muted || this->adMode_ == AdMode::Hidden);
+    // Muted shows as 0; the level is kept for unmuting.
+    {
+        QSignalBlocker block(this->volumeSlider_);
+        this->volumeSlider_->setValue(muted ? 0 : this->config_.volume);
+    }
     this->updateMuteButton();
 }
 
 void WatchPane::setVolume(int volume)
 {
-    this->config_.volume = std::clamp(volume, 0, 100);
-    this->video_->setVolume(this->config_.volume);
-    if (this->config_.muted && volume > 0)
+    volume = std::clamp(volume, 0, 100);
+    if (volume == 0)
+    {
+        // Down to 0 mutes. Unmuting brings back the level from before
+        // the drag (or the click / scroll that got here).
+        if (!this->config_.muted)
+        {
+            if (this->volumeSlider_->isSliderDown() &&
+                this->dragStartVolume_ > 0)
+            {
+                this->config_.volume = this->dragStartVolume_;
+            }
+            this->video_->setVolume(this->config_.volume);
+            this->setMuted(true);
+        }
+        return;
+    }
+    this->config_.volume = volume;
+    this->video_->setVolume(volume);
+    if (this->config_.muted)
     {
         this->setMuted(false);
     }
