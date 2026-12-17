@@ -257,7 +257,9 @@ Snap comes back at the same place and size but no longer counts as snapped.
   **⏸ Paused** instead; clicking it plays (at live).
 - Double-click: full screen (F11). Sound only changes with the mute button,
   the volume slider or the mouse wheel over a video. Clicking a volume
-  slider jumps it straight to that spot.
+  slider jumps it straight to that spot. Muting moves the slider to 0 and
+  unmuting brings your level back; dragging (or scrolling) down to 0 mutes,
+  and unmuting then restores the level from before the drag.
 - Ctrl+R reloads the last clicked pane, Ctrl+M mutes it, Ctrl+N opens the
   dialog.
 
