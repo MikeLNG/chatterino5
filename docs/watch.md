@@ -349,7 +349,8 @@ stitched-ad date range). Settings → Chatterino5 → **Ads**:
   too is skipped. Unlike Xtra, this also works while a playlist proxy is on.
 - **Hide the video and mute during ads** (on): if no backup is ad-free (or
   video swap is off), the video is covered with "Ad break" (with a countdown
-  when Twitch says how long) and muted until it's over. It also says which
+  when Twitch says how long) and muted until it's over (and has played out
+  at your delay; at most 30 s after Twitch's playlist says it's over). It also says which
   source the stream was on (`via eu.luminous.dev`, `via direct`, …).
 
 Channels you're subbed to (with the ad-free login) aren't checked.
@@ -399,7 +400,7 @@ put side by side. A session looks like this:
 2026-12-18 14:20:37.500  C5   Backup video swap android/autoplay: has ads too (segment title "Amazon|…")
 2026-12-18 14:20:37.501  C5   No ad-free backup
 2026-12-18 14:20:37.501  C5   Hiding the stream until the ad is over
-2026-12-18 14:21:07.100  C5   Ad break over (30 s)
+2026-12-18 14:21:07.100  C5   Ad break over (30 s) · showing the stream in 6 s
 2026-12-18 14:21:13.200  C5   Showing the stream again
 2026-12-18 14:45:00.000  C5   === Closed sugarfree after 0:44:59 · 1 ad break · ads 30 s (on a backup 0 s · hidden 30 s · shown 0 s)
 ```

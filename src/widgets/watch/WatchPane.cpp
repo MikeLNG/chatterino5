@@ -270,6 +270,11 @@ QList<WatchPane *> &allPanes()
 constexpr double SAFE_MARGIN = 4.0;
 constexpr double MARGIN_STEP = 2.0;
 constexpr double MAX_MARGIN = 8.0;
+/// After an ad, mpv's "seconds behind live" is only trusted up to this: the
+/// stream's timestamps reset after an ad and it can read hours.
+constexpr double MAX_AD_RETURN_BEHIND = 20.0;
+/// The stream is shown again at the latest this long after the ad is over.
+constexpr int AD_RETURN_GUARD_MS = 30 * 1000;
 /// Behind live by more than this (past the margin) turns the ⏱ orange.
 constexpr double DRIFT_SECONDS = 3.0;
 /// How visible the play button is while the mouse is over the video but
@@ -675,6 +680,17 @@ WatchPane::WatchPane(int index, QWidget *parent)
         this->logEvent(QStringLiteral("Ad: backup stream for 3 minutes, "
                                       "going back"));
         this->giveUpOnAd(-1);
+    });
+    this->adReturnGuard_ = new QTimer(this);
+    this->adReturnGuard_->setSingleShot(true);
+    this->adReturnGuard_->setInterval(AD_RETURN_GUARD_MS);
+    QObject::connect(this->adReturnGuard_, &QTimer::timeout, this, [this] {
+        // Safety net: the ad is over but the stream didn't come back.
+        if (!this->adInMain_ && this->adMode_ != AdMode::None)
+        {
+            this->endAdHandling(
+                QStringLiteral(" (didn't come back by itself)"));
+        }
     });
     QObject::connect(this->latencyButton_, &QToolButton::clicked, this, [this] {
         if (this->paused_)
@@ -1905,24 +1921,40 @@ void WatchPane::pollAds()
         {
             return;
         }
-        this->setAdInMain(false);
+        // We play a few seconds behind the newest video: wait until the ad
+        // has played out there too before switching back. mpv's measure is
+        // only used when it's sensible (it can read hours right after an
+        // ad); otherwise our own delay.
+        int waitMs = -1;
+        QString note;
+        if (this->adMode_ != AdMode::None)
+        {
+            double behind = this->video_->behindLive();
+            if (behind < 0 || behind > MAX_AD_RETURN_BEHIND)
+            {
+                behind = this->liveMargin_;
+            }
+            waitMs = int((std::max(this->liveMargin_, behind) + 2.0) * 1000);
+            note = QStringLiteral(" · %1 in %2 s")
+                       .arg(this->adMode_ == AdMode::Hidden
+                                ? QStringLiteral("showing the stream")
+                                : QStringLiteral("back to the stream"))
+                       .arg((waitMs + 500) / 1000);
+        }
+        this->setAdInMain(false, note);
         this->adGaveUp_ = false;
         if (this->adMode_ == AdMode::None)
         {
             return;
         }
-        // We play a few seconds behind the newest video: wait until the ad
-        // has played out there too before switching back.
-        const double behind =
-            std::max(this->liveMargin_, this->video_->behindLive());
+        this->adReturnGuard_->start();
         const int generation = ++this->swapGeneration_;
-        QTimer::singleShot(
-            int((behind + 2.0) * 1000), this, [this, generation] {
-                if (generation == this->swapGeneration_ && !this->adInMain_)
-                {
-                    this->endAdHandling();
-                }
-            });
+        QTimer::singleShot(waitMs, this, [this, generation] {
+            if (generation == this->swapGeneration_ && !this->adInMain_)
+            {
+                this->endAdHandling();
+            }
+        });
     });
 
     // While swapped: the backup can start showing ads too.
@@ -2128,9 +2160,10 @@ void WatchPane::hideForAd(double secondsLeft)
     this->updateHeader();
 }
 
-void WatchPane::endAdHandling()
+void WatchPane::endAdHandling(const QString &why)
 {
     const auto mode = this->adMode_;
+    this->adReturnGuard_->stop();
     this->swapGeneration_++;
     this->swapResolver_->cancel();
     this->swapLimit_->stop();
@@ -2141,11 +2174,11 @@ void WatchPane::endAdHandling()
     {
         this->video_->setMuted(this->config_.muted);
         this->showVideo();
-        this->logAd(QStringLiteral("Showing the stream again"));
+        this->logAd(QStringLiteral("Showing the stream again%1").arg(why));
     }
     else if (mode == AdMode::Swap)
     {
-        this->logAd(QStringLiteral("Back to the stream"));
+        this->logAd(QStringLiteral("Back to the stream%1").arg(why));
         this->playSelectedVariant();
     }
     this->noteAdState();
@@ -2161,6 +2194,10 @@ void WatchPane::resetAdState()
     this->swapGeneration_++;
     this->swapResolver_->cancel();
     this->swapLimit_->stop();
+    if (this->adReturnGuard_ != nullptr)
+    {
+        this->adReturnGuard_->stop();
+    }
     if (this->adMode_ == AdMode::Hidden)
     {
         this->video_->setMuted(this->config_.muted);
@@ -2290,7 +2327,7 @@ void WatchPane::logAd(const QString &text)
     }
 }
 
-void WatchPane::setAdInMain(bool inAd)
+void WatchPane::setAdInMain(bool inAd, const QString &note)
 {
     if (inAd == this->adInMain_)
     {
@@ -2300,11 +2337,16 @@ void WatchPane::setAdInMain(bool inAd)
     if (inAd)
     {
         this->adBreakTimer_.start();
+        if (this->adReturnGuard_ != nullptr)
+        {
+            this->adReturnGuard_->stop();
+        }
     }
     else
     {
-        this->logAd(QStringLiteral("Ad break over (%1 s)")
-                        .arg((this->adBreakTimer_.elapsed() + 500) / 1000));
+        this->logAd(QStringLiteral("Ad break over (%1 s)%2")
+                        .arg((this->adBreakTimer_.elapsed() + 500) / 1000)
+                        .arg(note));
     }
     this->noteAdState();
 }

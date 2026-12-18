@@ -161,7 +161,7 @@ private:
     void logAd(const QString &text);
     /// The normal stream's playlist has an ad (or not any more): logs
     /// "Ad break over (N s)" and updates the ad log's totals.
-    void setAdInMain(bool inAd);
+    void setAdInMain(bool inAd, const QString &note = {});
     /// Tells the ad log how the stream is shown now (for its totals).
     void noteAdState();
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
@@ -202,8 +202,9 @@ private:
     void hideForAd(double secondsLeft);
     /// Video swap / hide is off, or nothing was ad-free.
     void giveUpOnAd(double secondsLeft);
-    /// The ad is over: back to the normal stream.
-    void endAdHandling();
+    /// The ad is over: back to the normal stream. why is added to the log
+    /// line.
+    void endAdHandling(const QString &why = {});
     void resetAdState();
     /// Shows the separators that sit between two visible items.
     void updateSeparators();
@@ -300,6 +301,8 @@ private:
     StreamResolver *swapResolver_{};
     /// Video swap lasts 3 minutes at most per ad break (like Xtra).
     QTimer *swapLimit_{};
+    /// Shows the stream at the latest 30 s after an ad is over.
+    QTimer *adReturnGuard_{};
     AdMode adMode_ = AdMode::None;
     /// The normal stream's playlist has an ad right now.
     bool adInMain_ = false;
