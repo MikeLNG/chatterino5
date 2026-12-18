@@ -11,6 +11,7 @@
 #include "singletons/Settings.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/watch/AdHistory.hpp"
 #include "widgets/watch/FollowingFeed.hpp"
 #include "widgets/watch/JumpSlider.hpp"
 #include "widgets/watch/MpvLoader.hpp"
@@ -58,6 +59,37 @@
 namespace chatterino::watch {
 
 namespace {
+
+/// "Backup video swap android/autoplay" for a backup's label ("backup
+/// android/autoplay"), as Xtra5s's ad log writes it.
+QString swapLogName(const QString &label)
+{
+    return QStringLiteral("Backup video swap %1").arg(label.section(' ', 1));
+}
+
+/// "Ad settings: player=web/site · hide ads=on · video swap=on (1 backup) ·
+/// sources: eu.luminous.dev, direct" (the same as Xtra5s's ad log).
+QString adSettingsLine(const QList<StreamSource> &sources)
+{
+    auto *s = getSettings();
+    QStringList labels;
+    for (const auto &source : sources)
+    {
+        labels << source.label;
+    }
+    int backups = 0;
+    for (auto line : s->watchVideoSwapPlayers.getValue().split('\n'))
+    {
+        line = line.trimmed();
+        backups += line.isEmpty() || line.startsWith('#') ? 0 : 1;
+    }
+    return QStringLiteral("Ad settings: player=web/site · hide ads=%1 · video "
+                          "swap=%2 (%3 backup%4) · sources: %5")
+        .arg(QString(s->watchHideAds ? "on" : "off"),
+             QString(s->watchVideoSwap ? "on" : "off"),
+             QString::number(backups), backups == 1 ? "" : "s",
+             labels.join(", "));
+}
 
 constexpr int HEADER_HEIGHT = 26;
 /// The player bar under the video.
@@ -755,7 +787,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
     QObject::connect(
         this->video_, &MpvWidget::playbackFailed, this,
         [this](const QString &reason) {
-            this->logEvent(QStringLiteral("Playback failed: %1").arg(reason));
+            this->logAd(QStringLiteral("Playback failed: %1").arg(reason));
             if (this->adMode_ == AdMode::Swap)
             {
                 // The backup broke: try the next one.
@@ -772,8 +804,7 @@ WatchPane::WatchPane(int index, QWidget *parent)
             this->sourceFailed(reason);
         });
     QObject::connect(this->video_, &MpvWidget::playbackEnded, this, [this] {
-        this->logEvent(
-            QStringLiteral("Stream ended (offline or proxy cut off)"));
+        this->logAd(QStringLiteral("Stream ended (offline or proxy cut off)"));
         if (this->adMode_ == AdMode::Swap)
         {
             this->swapIndex_++;
@@ -787,6 +818,8 @@ WatchPane::WatchPane(int index, QWidget *parent)
             return;
         }
         this->statusLabel_->setText("Stream ended, reconnecting…");
+        this->requestReason_ = QStringLiteral("reconnect after the stream "
+                                              "ended");
         this->retryTimer_->start(ENDED_RETRY_MS);
     });
     QObject::connect(this->video_, &MpvWidget::videoRestored, this, [this] {
@@ -835,6 +868,8 @@ WatchPane::~WatchPane()
     // Before the video it records goes away. Closing the pane or the Watch
     // window shows the log; quitting Chatterino doesn't.
     this->setRecording(false, !isAppAboutToQuit());
+    this->setAdInMain(false);
+    this->adHistory_.reset();
     allPanes().removeAll(this);
     this->resolver_->cancel();
     // It belongs to the window (it's a top-level popup), not the pane.
@@ -927,6 +962,10 @@ void WatchPane::setConfig(const PaneConfig &config)
     {
         // Captions are on only for the stream they were turned on for.
         this->captionsOn_ = false;
+    }
+    else if (this->requestReason_.isEmpty())
+    {
+        this->requestReason_ = QStringLiteral("pane settings changed");
     }
     if (channelChanged || this->chat_->getChannel()->isEmpty())
     {
@@ -1089,7 +1128,7 @@ void WatchPane::setQuality(const QString &quality)
         return;
     }
     this->config_.quality = quality;
-    this->logEvent(QStringLiteral("Quality → %1").arg(quality));
+    this->logAd(QStringLiteral("Quality → %1").arg(quality));
     if (this->paneCount_ == 1)
     {
         // Single stream quality is remembered; multi-stream is per session.
@@ -1147,6 +1186,7 @@ void WatchPane::setVolume(int volume)
 void WatchPane::reload()
 {
     this->logEvent(QStringLiteral("Reload"));
+    this->requestReason_ = QStringLiteral("reload");
     this->startPlayback();
 }
 
@@ -1156,6 +1196,7 @@ void WatchPane::stopPlayback()
     this->resolver_->cancel();
     this->resetAdState();
     this->video_->stop();
+    this->adHistory_.reset();
 }
 
 void WatchPane::setPaused(bool paused)
@@ -1207,6 +1248,7 @@ void WatchPane::setPaused(bool paused)
     }
     else
     {
+        this->requestReason_ = QStringLiteral("play after pause");
         this->startPlayback();
     }
 }
@@ -1221,6 +1263,7 @@ void WatchPane::updateSubLoginHint()
             isSubscribedTo(this->config_.channel))
         {
             // Just logged in: switch to the ad-free stream.
+            this->requestReason_ = QStringLiteral("logged in");
             this->startPlayback();
         }
     }
@@ -1253,6 +1296,8 @@ void WatchPane::updateSubscriberState()
     if (hasWatchLogin() && !this->paused_)
     {
         // Switch between direct (subbed, no ads) and the proxies.
+        this->requestReason_ = *sub ? QStringLiteral("subscribed")
+                                    : QStringLiteral("not subscribed any more");
         this->startPlayback();
     }
 }
@@ -1282,6 +1327,11 @@ void WatchPane::startPlayback()
     }
     this->resolver_->cancel();
     this->resetAdState();
+    if (this->adHistory_ != nullptr &&
+        this->adHistory_->channel() != this->config_.channel)
+    {
+        this->adHistory_.reset();  // writes "=== Closed …"
+    }
     this->resolved_ = {};
     this->currentVariantName_.clear();
     this->variantUrl_.clear();
@@ -1310,6 +1360,13 @@ void WatchPane::startPlayback()
 
     this->sources_ = buildStreamSources(this->config_.channel);
     this->sourceIndex_ = 0;
+    if (this->adHistory_ == nullptr)
+    {
+        // A new channel: its ad log starts with the settings that matter.
+        this->adHistory_ = std::make_unique<AdHistory>(this->config_.channel);
+        this->logAd(adSettingsLine(this->sources_));
+        this->requestReason_ = QStringLiteral("opening");
+    }
     this->tryCurrentSource();
 }
 
@@ -1318,6 +1375,7 @@ void WatchPane::tryCurrentSource()
     if (this->sourceIndex_ >= this->sources_.size())
     {
         this->video_->stop();
+        this->logAd(QStringLiteral("Couldn't load the stream from any source"));
         this->showMessage(QStringLiteral("Couldn't load %1.\n%2")
                               .arg(this->config_.channel, this->lastError_));
         this->statusLabel_->setText("Failed");
@@ -1340,12 +1398,22 @@ void WatchPane::tryCurrentSource()
                     this->adMarkersSeen_.clear();
                     this->lastDiscontinuities_ = -1;
                     this->lastPrefetch_ = -1;
-                    this->logStreamRequest();
+                    this->logStreamRequest(this->requestReason_.isEmpty()
+                                               ? QStringLiteral("restart")
+                                               : this->requestReason_,
+                                           true);
+                    this->requestReason_.clear();
                     this->playSelectedVariant();
                     break;
 
                 case StreamResolver::Outcome::Offline:
+                    if (this->offlineChannel_ !=
+                        this->config_.channel.toLower())
+                    {
+                        this->logAd(QStringLiteral("Channel is offline"));
+                    }
                     this->offlineChannel_ = this->config_.channel.toLower();
+                    this->requestReason_ = QStringLiteral("back online");
                     this->video_->stop();
                     this->showMessage(QStringLiteral("%1 is offline.\nChecking "
                                                      "again every minute.")
@@ -1355,34 +1423,40 @@ void WatchPane::tryCurrentSource()
                     break;
 
                 case StreamResolver::Outcome::Failed:
+                    this->logAd(
+                        QStringLiteral("Stream request failed: via %1: %2")
+                            .arg(this->mainSourceLabel(), result.error));
                     this->sourceFailed(result.error);
                     break;
             }
         });
 }
 
-void WatchPane::logStreamRequest()
+void WatchPane::logStreamRequest(const QString &why, bool toAdHistory)
 {
+    auto log = [&](const QString &text) {
+        if (toAdHistory)
+        {
+            this->logAd(text);
+        }
+        else
+        {
+            this->logEvent(text);
+        }
+    };
     const auto host = this->resolved_.variants.isEmpty()
                           ? QStringLiteral("?")
                           : QUrl(this->resolved_.variants.first().url).host();
-    this->logEvent(QStringLiteral("Stream request via %1 (playlist from %2%3)")
-                       .arg(this->mainSourceLabel(), host,
-                            this->resolved_.mpvHttpProxy.isEmpty()
-                                ? QString()
-                                : QStringLiteral(" through proxy %1")
-                                      .arg(QUrl(this->resolved_.mpvHttpProxy)
-                                               .host())));
-    this->logEvent(
-        QStringLiteral("Token: %1")
+    log(QStringLiteral("Stream request (%1): via %2 · quality %3 · playlist "
+                       "from %4")
+            .arg(why, this->mainSourceLabel(), this->config_.quality, host));
+    log(QStringLiteral("Token: %1")
             .arg(this->resolved_.tokenFlags.isEmpty()
-                     ? QStringLiteral("not in the playlist address "
-                                      "(playlist proxy)")
+                     ? QStringLiteral("not in the playlist address (proxy)")
                      : this->resolved_.tokenFlags));
     if (!this->resolved_.twitchInfo.isEmpty())
     {
-        this->logEvent(
-            QStringLiteral("Twitch info: %1").arg(this->resolved_.twitchInfo));
+        log(QStringLiteral("Twitch info: %1").arg(this->resolved_.twitchInfo));
     }
 }
 
@@ -1396,6 +1470,10 @@ void WatchPane::sourceFailed(const QString &reason)
     }
     this->sourceIndex_++;
     this->resolved_ = {};
+    if (this->requestReason_.isEmpty())
+    {
+        this->requestReason_ = QStringLiteral("previous source failed");
+    }
     this->tryCurrentSource();
 }
 
@@ -1771,16 +1849,10 @@ void WatchPane::pollAds()
                 continue;
             }
             this->adMarkersSeen_.insert(key);
-            const auto lead =
-                check.newestSegment.isValid() && marker.start.isValid()
-                    ? QStringLiteral(" (starts %1 s after the newest segment)")
-                          .arg(double(check.newestSegment.msecsTo(
-                                   marker.start)) /
-                                   1000.0,
-                               0, 'f', 1)
-                    : QString();
-            this->logEvent(
-                QStringLiteral("Ad marker appeared%1: %2").arg(lead, marker.line));
+            const auto lead = adMarkerLead(check.newestSegment, marker.start);
+            this->logAd(
+                QStringLiteral("Ad marker appeared%1: %2")
+                    .arg(lead.isEmpty() ? lead : " " + lead, marker.line));
         }
         if (this->lastDiscontinuities_ >= 0 &&
             check.discontinuities != this->lastDiscontinuities_)
@@ -1804,16 +1876,10 @@ void WatchPane::pollAds()
             {
                 // Where the ad came from: the source this stream was opened
                 // through, and the host its playlist is fetched from.
-                this->logEvent(
-                    QStringLiteral(
-                        "Ad break started on %1 (playlist from %2%3): %4")
-                        .arg(this->mainSourceLabel(), QUrl(url).host(),
-                             this->resolved_.mpvHttpProxy.isEmpty()
-                                 ? QString()
-                                 : QStringLiteral(" through proxy %1")
-                                       .arg(QUrl(this->resolved_.mpvHttpProxy)
-                                                .host()),
-                             check.reason));
+                this->logAd(QStringLiteral("Ad break started: via %1 · "
+                                           "playlist from %2 · %3")
+                                .arg(this->mainSourceLabel(), QUrl(url).host(),
+                                     check.reason));
                 this->logEvent(
                     QStringLiteral("Ad context: quality %1 · %2 s after "
                                    "opening the stream")
@@ -1824,7 +1890,7 @@ void WatchPane::pollAds()
                 // Drops a pending "ad over" from a break that came back.
                 this->swapGeneration_++;
             }
-            this->adInMain_ = true;
+            this->setAdInMain(true);
             if (this->adMode_ == AdMode::None && !this->adGaveUp_)
             {
                 this->handleAdStart(check.secondsLeft);
@@ -1839,9 +1905,8 @@ void WatchPane::pollAds()
         {
             return;
         }
-        this->adInMain_ = false;
+        this->setAdInMain(false);
         this->adGaveUp_ = false;
-        this->logEvent(QStringLiteral("Ad break over"));
         if (this->adMode_ == AdMode::None)
         {
             return;
@@ -1880,10 +1945,9 @@ void WatchPane::pollAds()
                     checkPlaylistForAds(swapReply->readAll());
                 if (swapCheck.ad)
                 {
-                    this->logEvent(
-                        QStringLiteral("Ad: %1 has ads too (%2), trying the "
-                                       "next")
-                            .arg(this->swapLabel_, swapCheck.reason));
+                    this->logAd(QStringLiteral("%1: has ads too (%2)")
+                                    .arg(swapLogName(this->swapLabel_),
+                                         swapCheck.reason));
                     this->swapIndex_++;
                     this->trySwap();
                 }
@@ -1923,7 +1987,7 @@ void WatchPane::trySwap()
     }
     if (this->swapIndex_ >= this->swapSources_.size())
     {
-        this->logEvent(QStringLiteral("Ad: no ad-free backup"));
+        this->logAd(QStringLiteral("No ad-free backup"));
         this->giveUpOnAd(-1);
         return;
     }
@@ -1943,8 +2007,8 @@ void WatchPane::trySwap()
                     : nullptr;
             if (variant == nullptr)
             {
-                this->logEvent(QStringLiteral("Ad: %1 failed: %2")
-                                   .arg(source.label, result.error));
+                this->logAd(QStringLiteral("%1: failed (%2)")
+                                .arg(swapLogName(source.label), result.error));
                 this->swapIndex_++;
                 this->trySwap();
                 return;
@@ -1959,8 +2023,9 @@ void WatchPane::trySwap()
             asked.start();
             if (!result.stream.tokenFlags.isEmpty())
             {
-                this->logEvent(QStringLiteral("Ad: %1 token: %2")
-                                   .arg(source.label, result.stream.tokenFlags));
+                this->logEvent(
+                    QStringLiteral("Ad: %1 token: %2")
+                        .arg(source.label, result.stream.tokenFlags));
             }
             QObject::connect(
                 reply, &QNetworkReply::finished, this,
@@ -1976,9 +2041,9 @@ void WatchPane::trySwap()
                     }
                     if (reply->error() != QNetworkReply::NoError)
                     {
-                        this->logEvent(
-                            QStringLiteral("Ad: %1 playlist failed: %2")
-                                .arg(label, reply->errorString()));
+                        this->logAd(
+                            QStringLiteral("%1: failed (%2)")
+                                .arg(swapLogName(label), reply->errorString()));
                         this->swapIndex_++;
                         this->trySwap();
                         return;
@@ -1986,8 +2051,8 @@ void WatchPane::trySwap()
                     const auto check = checkPlaylistForAds(reply->readAll());
                     if (check.ad)
                     {
-                        this->logEvent(QStringLiteral("Ad: %1 has ads too (%2)")
-                                           .arg(label, check.reason));
+                        this->logAd(QStringLiteral("%1: has ads too (%2)")
+                                        .arg(swapLogName(label), check.reason));
                         this->swapIndex_++;
                         this->trySwap();
                         return;
@@ -2007,19 +2072,20 @@ void WatchPane::startSwap(const QString &url, const QString &label)
     this->adMode_ = AdMode::Swap;
     this->swapUrl_ = url;
     this->swapLabel_ = label;
-    this->logEvent(QStringLiteral("Ad: playing %1").arg(label));
+    this->logAd(QStringLiteral("%1: playing").arg(swapLogName(label)));
     if (!this->swapLimit_->isActive())
     {
         this->swapLimit_->start();
     }
+    this->noteAdState();
     this->playSelectedVariant();
 }
 
 void WatchPane::giveUpOnAd(double secondsLeft)
 {
-    this->logEvent(getSettings()->watchHideAds
-                       ? QStringLiteral("Ad: hiding the stream until it's over")
-                       : QStringLiteral("Ad: playing it (hiding ads is off)"));
+    this->logAd(getSettings()->watchHideAds
+                    ? QStringLiteral("Hiding the stream until the ad is over")
+                    : QStringLiteral("Playing the ad (hiding ads is off)"));
     this->adGaveUp_ = true;
     this->swapLimit_->stop();
     const bool wasSwapped = this->adMode_ == AdMode::Swap;
@@ -2032,6 +2098,7 @@ void WatchPane::giveUpOnAd(double secondsLeft)
         this->adMode_ = AdMode::None;
     }
     this->swapUrl_.clear();
+    this->noteAdState();
     if (wasSwapped)
     {
         // Back to the normal stream (hidden, if hiding ads).
@@ -2057,6 +2124,7 @@ void WatchPane::hideForAd(double secondsLeft)
         text += QStringLiteral("\nvia %1").arg(source);
     }
     this->showMessage(text);
+    this->noteAdState();
     this->updateHeader();
 }
 
@@ -2073,13 +2141,14 @@ void WatchPane::endAdHandling()
     {
         this->video_->setMuted(this->config_.muted);
         this->showVideo();
-        this->logEvent(QStringLiteral("Ad: showing the stream again"));
+        this->logAd(QStringLiteral("Showing the stream again"));
     }
     else if (mode == AdMode::Swap)
     {
-        this->logEvent(QStringLiteral("Ad: back to the stream"));
+        this->logAd(QStringLiteral("Back to the stream"));
         this->playSelectedVariant();
     }
+    this->noteAdState();
     this->updateHeader();
 }
 
@@ -2097,9 +2166,10 @@ void WatchPane::resetAdState()
         this->video_->setMuted(this->config_.muted);
     }
     this->adMode_ = AdMode::None;
-    this->adInMain_ = false;
+    this->setAdInMain(false);
     this->adGaveUp_ = false;
     this->swapUrl_.clear();
+    this->noteAdState();
 }
 
 void WatchPane::showMessage(const QString &text)
@@ -2211,6 +2281,47 @@ void WatchPane::logEvent(const QString &text)
     }
 }
 
+void WatchPane::logAd(const QString &text)
+{
+    this->logEvent(text);
+    if (this->adHistory_ != nullptr)
+    {
+        this->adHistory_->event(text);
+    }
+}
+
+void WatchPane::setAdInMain(bool inAd)
+{
+    if (inAd == this->adInMain_)
+    {
+        return;
+    }
+    this->adInMain_ = inAd;
+    if (inAd)
+    {
+        this->adBreakTimer_.start();
+    }
+    else
+    {
+        this->logAd(QStringLiteral("Ad break over (%1 s)")
+                        .arg((this->adBreakTimer_.elapsed() + 500) / 1000));
+    }
+    this->noteAdState();
+}
+
+void WatchPane::noteAdState()
+{
+    if (this->adHistory_ == nullptr)
+    {
+        return;
+    }
+    this->adHistory_->setAdState(
+        this->adInMain_,
+        this->adMode_ == AdMode::Swap     ? AdHistory::Display::Backup
+        : this->adMode_ == AdMode::Hidden ? AdHistory::Display::Hidden
+                                          : AdHistory::Display::Shown);
+}
+
 void WatchPane::setRecording(bool recording, bool reveal)
 {
     if (recording == (this->diagnostics_ != nullptr))
@@ -2240,29 +2351,15 @@ void WatchPane::setRecording(bool recording, bool reveal)
                 .arg(this->config_.muted ? " (muted)" : ""));
         {
             // Diagnostics: the ad settings and the stream as it is now.
-            auto *s = getSettings();
-            QStringList sources;
-            for (const auto &source : this->sources_)
-            {
-                sources << source.label;
-            }
-            this->diagnostics_->event(
-                QStringLiteral("Ad settings: hide ads=%1 · video swap=%2 (%3) "
-                               "· sources: %4")
-                    .arg(QString(s->watchHideAds ? "on" : "off"),
-                         QString(s->watchVideoSwap ? "on" : "off"),
-                         QString::number(
-                             s->watchVideoSwapPlayers.getValue()
-                                 .split('\n', Qt::SkipEmptyParts)
-                                 .size()) +
-                             " entries",
-                         sources.join(", ")));
+            this->diagnostics_->event(adSettingsLine(this->sources_));
             this->diagnostics_->event(QStringLiteral(
                 "Streamer ad breaks: not recorded here (Chatterino has no "
                 "Twitch live-events connection for them)"));
             if (!this->resolved_.variants.isEmpty())
             {
-                this->logStreamRequest();
+                this->logStreamRequest(
+                    QStringLiteral("already playing when recording started"),
+                    false);
             }
         }
         this->recLabel_->setText("● REC");
@@ -2446,6 +2543,10 @@ void WatchPane::showMenu(const QPoint &globalPos, bool quickControls)
         QDir().mkpath(WatchDiagnostics::folder());
         QDesktopServices::openUrl(
             QUrl::fromLocalFile(WatchDiagnostics::folder()));
+    });
+    menu.addAction("Open ad logs folder", this, [] {
+        QDir().mkpath(AdHistory::folder());
+        QDesktopServices::openUrl(QUrl::fromLocalFile(AdHistory::folder()));
     });
     menu.addSeparator();
     menu.addAction("Full screen (double-click video)", this, [this] {

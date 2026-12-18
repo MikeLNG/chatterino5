@@ -96,7 +96,7 @@ StreamSource videoSwapSource(QString line);
 struct AdMarker {
     QString id;
     QDateTime start;
-    /// Its attributes, long values shortened (for the log).
+    /// "ID=… CLASS=… START=… LENGTH=…s X-…" for the logs (adMarkerText).
     QString line;
 };
 
@@ -112,8 +112,8 @@ struct AdCheck {
     bool ad = false;
     /// Seconds until the ad break ends, if the playlist says (else -1).
     double secondsLeft = -1;
-    /// What counted as an ad (for the diagnostics log), e.g. the segment
-    /// title or the ad's EXT-X-DATERANGE line.
+    /// What counted as an ad (for the logs): 'segment title "Amazon|…"' or
+    /// "segment at 14:03:22.123 is inside ID=stitched-ad-…".
     QString reason;
 };
 AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist);

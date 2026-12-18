@@ -663,6 +663,9 @@ public:
     };
     /// Ads that get through anyway: hide the video and mute until they end.
     BoolSetting watchHideAds = {"/watch/hideAds", true};
+    /// Always-on ad log, one file per channel kept for 7 days (the same
+    /// lines as Xtra5s's).
+    BoolSetting watchAdHistory = {"/watch/adHistory", true};
     IntSetting watchProxyTimeoutMs = {"/watch/proxyTimeoutMs", 3000};
     QStringSetting watchSupportedCodecs = {"/watch/supportedCodecs",
                                            "h265,h264"};

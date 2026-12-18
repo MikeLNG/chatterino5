@@ -394,6 +394,14 @@ void Chatterino5Page::initLayout(GeneralPageView &layout)
                          "off), cover the video with \"Ad break\" and mute "
                          "it until the ad is over.")
             ->addTo(layout);
+        SettingWidget::checkbox("Keep an ad log for each channel (last 7 days)",
+                                s.watchAdHistory)
+            ->setTooltip("Writes every ad break (where it came from, the "
+                         "backups tried, how long it lasted) to "
+                         "\"Watch ad logs\\<channel>.txt\" in Chatterino's "
+                         "settings folder (⋯ → Open ad logs folder). Xtra5s "
+                         "writes the same lines, to compare the two.")
+            ->addTo(layout);
     }
 
     // Chat (Watch chats)

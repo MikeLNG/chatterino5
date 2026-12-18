@@ -716,6 +716,8 @@ set(SOURCE_FILES
         widgets/Window.cpp
         widgets/Window.hpp
 
+        widgets/watch/AdHistory.cpp
+        widgets/watch/AdHistory.hpp
         widgets/watch/FollowingFeed.cpp
         widgets/watch/FollowingFeed.hpp
         widgets/watch/FollowingView.cpp

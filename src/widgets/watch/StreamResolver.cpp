@@ -5,6 +5,7 @@
 #include "widgets/watch/StreamResolver.hpp"
 
 #include "singletons/Settings.hpp"
+#include "widgets/watch/AdHistory.hpp"
 #include "widgets/watch/WatchAuth.hpp"
 
 #include <QDateTime>
@@ -95,7 +96,8 @@ QString shortValue(const QString &value)
 {
     constexpr int maxLength = 80;
     return value.size() > maxLength
-               ? value.left(maxLength) + QStringLiteral("…(%1)").arg(value.size())
+               ? value.left(maxLength) +
+                     QStringLiteral("…(%1)").arg(value.size())
                : value;
 }
 
@@ -151,8 +153,8 @@ QString tokenFlagsSummary(const QString &tokenJson)
     if (!bitrates.isEmpty())
     {
         parts << QStringLiteral("restricted_bitrates=%1")
-                     .arg(QString::fromUtf8(
-                         QJsonDocument(bitrates).toJson(QJsonDocument::Compact)));
+                     .arg(QString::fromUtf8(QJsonDocument(bitrates).toJson(
+                         QJsonDocument::Compact)));
     }
     return parts.join(QStringLiteral(" · "));
 }
@@ -255,7 +257,7 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
     struct Range {
         QDateTime start;
         QDateTime end;
-        QString line;
+        QString id;
     };
     QList<Range> adRanges;
     QList<AdMarker> markers;
@@ -314,15 +316,10 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
                 }
                 r.end = r.start.addMSecs(qint64(secs * 1000));
             }
-            r.line = line;
+            r.id = attr("ID");
             adRanges.append(r);
-            QStringList shown;
-            for (auto it = attrs.begin(); it != attrs.end(); ++it)
-            {
-                shown << QStringLiteral("%1=%2").arg(it.key(),
-                                                     shortValue(it.value()));
-            }
-            markers.append({attr("ID"), r.start, shown.join(' ')});
+            markers.append(
+                {r.id, r.start, adMarkerText(attrs, r.start, r.end)});
         }
         else if (line == "#EXT-X-DISCONTINUITY")
         {
@@ -377,9 +374,11 @@ AdCheck checkPlaylistForAds(const QByteArray &mediaPlaylist)
                     std::max(0.0, double(lastTime.msecsTo(r.end)) / 1000.0);
                 if (out.reason.isEmpty())
                 {
-                    out.reason = QStringLiteral("segment at %1 is inside %2")
-                                     .arg(lastTime.toString(Qt::ISODateWithMs),
-                                          r.line.left(300));
+                    out.reason =
+                        QStringLiteral("segment at %1 is inside ID=%2")
+                            .arg(
+                                lastTime.toLocalTime().toString("HH:mm:ss.zzz"),
+                                r.id);
                 }
                 break;
             }

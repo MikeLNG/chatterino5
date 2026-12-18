@@ -374,6 +374,44 @@ The log never contains your IP address, login token, user or device IDs or
 token signatures. The streamer's own ad breaks (shown by Xtra5s) can't be
 recorded here: Chatterino has no Twitch live-events connection for them.
 
+### Ad log (always on)
+
+Every pane also keeps an ad log per channel, on by default: Settings →
+Chatterino5 → Ads → **Keep an ad log for each channel (last 7 days)**. Each
+channel gets one file, `Watch ad logs\<channel>.txt` in Chatterino's settings
+folder (**⋯ → Open ad logs folder**). Each time you watch the channel, lines
+are added to the end of its file; lines older than 7 days are dropped when
+the channel is opened again, and files of channels not watched for 7 days
+are deleted.
+
+Xtra5s writes the same lines (tagged `X5s` instead of `C5`) to
+`Download/Xtra5s ad logs/<channel>.txt` on the phone, so the two files can be
+put side by side. A session looks like this:
+
+```
+2026-12-18 14:00:01.204  C5   === Opened sugarfree · Chatterino5 852dc3a · Windows 11 Version 24H2
+2026-12-18 14:00:01.205  C5   Ad settings: player=web/site · hide ads=on · video swap=on (1 backup) · sources: eu.luminous.dev, as.luminous.dev, direct
+2026-12-18 14:00:01.873  C5   Stream request (opening): via eu.luminous.dev · quality 1080p · playlist from euc13.playlist.ttvnw.net
+2026-12-18 14:00:01.873  C5   Token: not in the playlist address (proxy)
+2026-12-18 14:00:01.873  C5   Twitch info: NODE=… · CLUSTER=… · …
+2026-12-18 14:20:31.002  C5   Ad marker appeared (starts 4.0 s after the newest segment): ID=stitched-ad-… CLASS=twitch-stitched-ad START=14:20:35.000 LENGTH=30.000s X-TV-TWITCH-AD-…
+2026-12-18 14:20:37.010  C5   Ad break started: via eu.luminous.dev · playlist from euc13.playlist.ttvnw.net · segment at 14:20:35.000 is inside ID=stitched-ad-…
+2026-12-18 14:20:37.500  C5   Backup video swap android/autoplay: has ads too (segment title "Amazon|…")
+2026-12-18 14:20:37.501  C5   No ad-free backup
+2026-12-18 14:20:37.501  C5   Hiding the stream until the ad is over
+2026-12-18 14:21:07.100  C5   Ad break over (30 s)
+2026-12-18 14:21:13.200  C5   Showing the stream again
+2026-12-18 14:45:00.000  C5   === Closed sugarfree after 0:44:59 · 1 ad break · ads 30 s (on a backup 0 s · hidden 30 s · shown 0 s)
+```
+
+Stream requests say why they were made: opening, reload, back online,
+reconnect after the stream ended, previous source failed, logged in,
+subscribed, play after pause. Failed sources, playback errors, quality
+changes and the channel going offline are logged too. The same privacy rules
+as diagnostics apply: no IP address, login, user or device IDs or token
+signatures. Diagnostics recordings (below) use the same wording for these
+lines.
+
 ### Ad-free subs
 
 Click **Log in for ad-free subs…** in the Watch settings. A code appears and

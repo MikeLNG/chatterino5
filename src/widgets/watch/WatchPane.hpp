@@ -34,6 +34,7 @@ namespace chatterino::watch {
 
 class StreamPicker;
 
+class AdHistory;
 class PlayButton;
 class WatchDiagnostics;
 
@@ -155,6 +156,14 @@ private:
     void setRecording(bool recording, bool reveal = true);
     /// Writes a line to the diagnostics log, if recording.
     void logEvent(const QString &text);
+    /// An ad-related line: to the diagnostics log (if recording) and the
+    /// channel's ad log (Settings → Ads).
+    void logAd(const QString &text);
+    /// The normal stream's playlist has an ad (or not any more): logs
+    /// "Ad break over (N s)" and updates the ad log's totals.
+    void setAdInMain(bool inAd);
+    /// Tells the ad log how the stream is shown now (for its totals).
+    void noteAdState();
     /// Sizes that make the video 16:9 (ignoring a hidden chat).
     QList<int> fitSizes() const;
     /// Pixels the video/chat divider takes out of the splitter.
@@ -307,9 +316,15 @@ private:
     int lastDiscontinuities_ = -1;
     int lastPrefetch_ = -1;
     QElapsedTimer streamOpened_;
-    /// Diagnostics: where a newly resolved stream comes from, its playback
-    /// token's ad flags and Twitch's server info.
-    void logStreamRequest();
+    /// Where a newly resolved stream comes from, its playback token's ad
+    /// flags and Twitch's server info. why: what asked for it ("opening",
+    /// "reload", …).
+    void logStreamRequest(const QString &why, bool toAdHistory);
+    /// The always-on ad log for the channel playing (null when none).
+    std::unique_ptr<AdHistory> adHistory_;
+    /// Why the next stream request is made, for the ad log.
+    QString requestReason_;
+    QElapsedTimer adBreakTimer_;
     /// Bumped to drop backup lookups and "ad over" timers in flight.
     int swapGeneration_ = 0;
     QString variantUrl_;
