@@ -43,6 +43,26 @@ QString shortened(const QString &value)
                : value;
 }
 
+/// ms as seconds with 1 or 3 decimals, rounded half up in whole numbers (so
+/// Xtra5s prints exactly the same).
+QString decimal(qint64 ms, int decimals)
+{
+    const bool negative = ms < 0;
+    ms = std::llabs(ms);
+    QString digits;
+    if (decimals == 1)
+    {
+        const auto tenths = (ms + 50) / 100;
+        digits = QStringLiteral("%1.%2").arg(tenths / 10).arg(tenths % 10);
+    }
+    else
+    {
+        digits = QStringLiteral("%1.%2").arg(ms / 1000).arg(ms % 1000, 3, 10,
+                                                            QChar('0'));
+    }
+    return negative ? "-" + digits : digits;
+}
+
 /// Deletes the files of channels not watched for 7 days (once per run).
 void removeOldFiles(const QString &folder)
 {
@@ -165,9 +185,7 @@ QString adMarkerText(const QMap<QString, QString> &attributes,
                           : QStringLiteral("?"));
     parts << QStringLiteral("LENGTH=%1")
                  .arg(start.isValid() && end.isValid()
-                          ? QString::number(double(start.msecsTo(end)) / 1000.0,
-                                            'f', 3) +
-                                "s"
+                          ? decimal(start.msecsTo(end), 3) + "s"
                           : QStringLiteral("?"));
     for (auto it = attributes.begin(); it != attributes.end(); ++it)
     {
@@ -188,7 +206,7 @@ QString adMarkerLead(const QDateTime &newestSegment, const QDateTime &start)
     }
     const auto ms = newestSegment.msecsTo(start);
     return QStringLiteral("(starts %1 s %2 the newest segment)")
-        .arg(QString::number(double(std::llabs(ms)) / 1000.0, 'f', 1),
+        .arg(decimal(std::llabs(ms), 1),
              ms >= 0 ? QStringLiteral("after") : QStringLiteral("before"));
 }
 
